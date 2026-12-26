@@ -197,7 +197,7 @@ Fotos olhadas: as 7 páginas em 320, 768, 1440 e 1920 px, nos dois temas, no Chr
 
 O teste "comando de uma linha aparece inteiro em 320 px" cobre o primeiro item em cada página.
 
-O run 51878166422 ficou vermelho por um erro 503 passageiro do GitHub ao baixar o instalador do Oh My Zsh. O teste do guia agora tenta de novo; o comando da página não mudou.
+No run 51878166422 o job `guides` falhou por um erro 503 passageiro do GitHub ao baixar o instalador do Oh My Zsh, e o run foi cancelado. O teste do guia agora tenta de novo; o comando da página não mudou.
 
 Fontes das pendências novas: aviso de fim de suporte e notas da versão 8.0 em mysql.com; `Release/schedule.json` do nodejs; API do Docker Hub, que responde 404 para `minio/minio`; repositório `minio/minio` no GitHub, arquivado.
 
