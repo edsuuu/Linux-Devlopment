@@ -77,6 +77,42 @@ for (const name of PAGES) {
             expect(cut).toEqual([]);
         });
 
+        test('comando de uma linha não parte palavra de 768 px para cima', async ({ page }) => {
+            await page.setViewportSize({ width: 768, height: 900 });
+            await page.goto(`/${name}.html`);
+            await page.evaluate(() => document.fonts.ready);
+
+            const broken = new Set();
+            for (let width = 768; width <= 1920; width += 32) {
+                await page.setViewportSize({ width, height: 900 });
+                const found = await page.locator('.cb.one-line code').evaluateAll(codes => codes.flatMap(code => {
+                    const text = code.textContent;
+                    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+                    const tops = [];
+                    while (walker.nextNode()) {
+                        for (let index = 0; index < walker.currentNode.length; index++) {
+                            const range = document.createRange();
+                            range.setStart(walker.currentNode, index);
+                            range.setEnd(walker.currentNode, index + 1);
+                            tops.push(range.getBoundingClientRect().top);
+                        }
+                    }
+
+                    return tops.flatMap((top, index) => {
+                        const before = text.slice(0, index);
+                        const after = text.slice(index);
+                        const split = /\w$/.test(before) && /^\w/.test(after);
+                        const looseHyphen = /\s-+$/.test(before);
+                        return index > 0 && top > tops[index - 1] + 5 && (split || looseHyphen)
+                            ? [`${before.slice(-15)}|${after.slice(0, 15)}`]
+                            : [];
+                    });
+                }));
+                found.forEach(place => broken.add(`${width} px: ${place}`));
+            }
+            expect([...broken]).toEqual([]);
+        });
+
         test('alvos de toque com 44 px', async ({ page }) => {
             for (const viewport of [{ width: 320, height: 800 }, desktop]) {
                 await page.setViewportSize(viewport);

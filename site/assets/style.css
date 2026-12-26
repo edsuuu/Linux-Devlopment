@@ -464,7 +464,7 @@ main:focus {
     scrollbar-color: var(--term-dim) transparent;
 }
 
-/* Comando de uma linha só aparece inteiro e quebra em qualquer letra, como no terminal: no hífen, um "-" sobraria sozinho. */
+/* Comando de uma linha só aparece inteiro. No celular quebra em qualquer letra, como no terminal; de 768 px para cima, entre as palavras. */
 .cb.one-line pre {
     padding-right: 16px;
     white-space: pre-wrap;
@@ -650,6 +650,12 @@ main:focus {
     .cb pre {
         padding-bottom: 22px;
         font-size: 18px;
+    }
+
+    .cb.one-line pre {
+        line-break: auto;
+        overflow-wrap: anywhere;
+        text-wrap: wrap;
     }
 }
 
