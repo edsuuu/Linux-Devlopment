@@ -107,10 +107,17 @@ cd "$work"
 docker exec mysql_container mysql -uroot -proot -e "$(block docker 'create database' | sed 's/nome;/nomeDoBanco;/')" 2> /dev/null
 printf "create table item (name varchar(20));\ninsert into item values ('ação');\n" > dump.sql
 { block docker 'exec mysql '; block docker 'exec mysqldump'; } > dumps.sh
+sed 's/ --default-character-set=utf8mb4//' dumps.sh > no-charset.sh
+cp dump.sql source.sql
+bash -e no-charset.sh
+grep -a 'INSERT INTO' dump.sql
+docker exec mysql_container mysql -uroot -proot -e 'drop table nomeDoBanco.item'
+cp source.sql dump.sql
 bash -e dumps.sh
-grep -q "ação" dump.sql
+grep 'ação' dump.sql
 if grep -q $'\r' dump.sql; then exit 1; fi
 bash -e dumps.sh
+grep -q 'ação' dump.sql
 ok "importar e exportar no MySQL, duas vezes, sem quebra de linha de terminal"
 
 docker run -d --name postgres_container -e POSTGRES_PASSWORD=root -e POSTGRES_DB=nomeDoBanco postgres:17 > /dev/null
