@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2329 # as funções são chamadas pelo nome (run_silent, run_module)
 
 set -euo pipefail
 
@@ -14,23 +15,34 @@ log_success() { echo -e "${GREEN}[SUCCESS]${RESET} $*"; }
 log_warning() { echo -e "${YELLOW}[WARNING]${RESET} $*"; }
 log_error()   { echo -e "${RED}[ERROR]${RESET}   $*" >&2; }
 
+if ! { : >/dev/tty; } 2>/dev/null; then
+    log_error "Este script faz perguntas e precisa de um terminal. Rode direto num terminal."
+    exit 1
+fi
+
+# O PATH de usuário comum no Debian não tem /usr/sbin, onde fica o nginx.
+PATH="$PATH:/usr/sbin"
+USER="${USER:-$(id -un)}"
+
 BACKGROUND_PIDS=()
 
+# Um apt em andamento roda como root e não recebe o sinal: ele termina sozinho,
+# o que é melhor do que deixar o dpkg pela metade.
 cleanup() {
     tput cnorm 2>/dev/null || echo -ne "\033[?25h" >/dev/tty
 
-    local pids=("${BACKGROUND_PIDS[@]}")
-    if [[ ${#pids[@]} -gt 0 ]]; then
-        for pid in "${pids[@]}"; do
-            if kill -0 "$pid" 2>/dev/null; then
-                kill -TERM "$pid" 2>/dev/null || true
-            fi
-        done
-    fi
+    for pid in "${BACKGROUND_PIDS[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
     printf "\r\033[2K" >/dev/tty
 }
 
-trap cleanup EXIT INT TERM
+set_traps() {
+    trap cleanup EXIT
+    trap 'exit 130' INT TERM
+}
+
+set_traps
 
 run_silent() {
     local msg="$1"; shift
@@ -53,11 +65,12 @@ run_silent() {
     local spinner_pid=$!
     BACKGROUND_PIDS+=("$spinner_pid")
 
-    wait "$pid"
-    local exit_code=$?
+    local exit_code=0
+    wait "$pid" || exit_code=$?
 
     kill "$spinner_pid" 2>/dev/null || true
     wait "$spinner_pid" 2>/dev/null || true
+    BACKGROUND_PIDS=()
     printf "\033[2K\r" >/dev/tty
 
     if [[ $exit_code -eq 0 ]]; then
@@ -69,6 +82,17 @@ run_silent() {
         rm -f "$log_file"
         return 1
     fi
+}
+
+# Não chame dentro de "if", "&&" ou "||": o bash desligaria o set -e do módulo.
+run_isolated() {
+    (
+        # shellcheck disable=SC2030 # lista própria: o módulo só encerra os processos dele
+        BACKGROUND_PIDS=()
+        set_traps
+        set -e
+        "$1"
+    )
 }
 
 select_arrow() {
@@ -99,8 +123,8 @@ select_arrow() {
             IFS= read -rsn1 -t 0.1 k2 </dev/tty || true
             IFS= read -rsn1 -t 0.1 k3 </dev/tty || true
             case "${k2}${k3}" in
-                '[A') [[ $selected -gt 0 ]] && selected=$((selected - 1)) || true ;;
-                '[B') [[ $selected -lt $((num - 1)) ]] && selected=$((selected + 1)) || true ;;
+                '[A') if [[ $selected -gt 0 ]]; then selected=$((selected - 1)); fi ;;
+                '[B') if [[ $selected -lt $((num - 1)) ]]; then selected=$((selected + 1)); fi ;;
             esac
         elif [[ "$k1" == '' || "$k1" == $'\n' ]]; then
             break
@@ -118,9 +142,10 @@ detect_environment() {
     log_info "Detectando ambiente e distribuição..."
 
     if [[ -f /etc/os-release ]]; then
+        # shellcheck disable=SC1091 # arquivo da máquina onde o script roda
         . /etc/os-release
         OS_ID=$ID
-        OS_CODENAME=${UBUNTU_CODENAME:-$VERSION_CODENAME}
+        OS_CODENAME=${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}
     else
         OS_ID=$(uname -s | tr '[:upper:]' '[:lower:]')
         OS_CODENAME=""
@@ -150,11 +175,29 @@ detect_environment() {
     export IS_WSL OS_ID OS_CODENAME PKG_MANAGER
 }
 
+# Sem perguntas do debconf, do needrestart nem do dpkg: elas ficariam escondidas
+# atrás do spinner. Arquivo de configuração alterado à mão é mantido.
+apt_get() {
+    sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+# A lista sai se o update falhar, para um repositório ruim não travar os próximos passos.
+add_apt_repo() {
+    local list="/etc/apt/sources.list.d/$1.list"
+
+    echo "$2" | sudo tee "$list" >/dev/null
+    apt_get update -y && return 0
+
+    sudo rm -f "$list"
+    return 1
+}
+
 pkg_install() {
     local msg="$1"; shift
     case "$PKG_MANAGER" in
         apt-get)
-            run_silent "$msg" sudo apt-get install -y "$@"
+            run_silent "$msg" apt_get install -y "$@"
             ;;
         dnf)
             run_silent "$msg" sudo dnf install -y "$@"
@@ -173,8 +216,8 @@ install_packages() {
 
     case "$PKG_MANAGER" in
         apt-get)
-            run_silent "Atualizando lista de pacotes" sudo apt-get update -y
-            run_silent "Atualizando pacotes instalados" sudo apt-get upgrade -y
+            run_silent "Atualizando lista de pacotes" apt_get update -y
+            run_silent "Atualizando pacotes instalados" apt_get upgrade -y
             ;;
         dnf)
             run_silent "Atualizando pacotes" sudo dnf upgrade -y
@@ -242,8 +285,12 @@ install_zsh() {
     fi
 
     if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-        run_silent "Instalando Oh My Zsh" \
-            bash -c 'RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"'
+        install_oh_my_zsh() {
+            local installer
+            installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+            RUNZSH=no CHSH=no sh -c "$installer"
+        }
+        run_silent "Instalando Oh My Zsh" install_oh_my_zsh
     else
         log_warning "Oh My Zsh já instalado."
     fi
@@ -263,11 +310,19 @@ install_zsh() {
     fi
 
     if [[ -f "$HOME/.zshrc" ]]; then
-        sed -i 's/^ZSH_THEME=.*/ZSH_THEME="duellj"/' "$HOME/.zshrc"
-        sed -i 's/^plugins=.*/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' "$HOME/.zshrc"
+        # Só os valores que o Oh My Zsh grava ao instalar: tema e plugins que a pessoa escolheu ficam.
+        local plugins='plugins=(git zsh-autosuggestions zsh-syntax-highlighting)'
+        sed -i --follow-symlinks \
+            -e 's/^ZSH_THEME="robbyrussell"$/ZSH_THEME="duellj"/' \
+            -e "s/^plugins=(git)\$/$plugins/" "$HOME/.zshrc"
+
+        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc" || ! grep -qxF "$plugins" "$HOME/.zshrc"; then
+            log_warning "O ~/.zshrc já estava personalizado: tema e plugins ficaram como estavam."
+            log_warning "Os plugins zsh-autosuggestions e zsh-syntax-highlighting só ligam se estiverem na sua lista plugins=(...)."
+        fi
     fi
 
-    log_success "ZSH + Oh My Zsh configurados (tema: duellj)."
+    log_success "ZSH + Oh My Zsh configurados."
 }
 
 install_node() {
@@ -276,13 +331,17 @@ install_node() {
 
     local nvm_dir="${NVM_DIR:-$HOME/.nvm}"
 
-    if [[ ! -d "$nvm_dir" ]]; then
-        run_silent "Instalando NVM" \
-            bash -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/HEAD/install.sh | bash'
+    install_nvm() {
+        curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+    }
+
+    if [[ ! -s "$nvm_dir/nvm.sh" ]]; then
+        run_silent "Instalando NVM" install_nvm
     else
         log_warning "NVM já instalado em: $nvm_dir"
     fi
 
+    # shellcheck disable=SC2016 # quem expande é o shell da pessoa, ao ler o arquivo
     local nvm_snippet='
         export NVM_DIR="$HOME/.nvm"
         [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
@@ -293,22 +352,21 @@ install_node() {
     done
 
     export NVM_DIR="$nvm_dir"
-    set +u
-    [[ -s "$NVM_DIR/nvm.sh" ]] && source "$NVM_DIR/nvm.sh"
-    set -u
 
-    if command -v nvm &>/dev/null; then
-        if nvm ls "$version" &>/dev/null; then
-            log_info "Node.js ${version} já está instalado. Definindo como padrão..."
-            bash -c "export NVM_DIR=\"$nvm_dir\" && source \"$NVM_DIR/nvm.sh\" && nvm alias default ${version} && nvm use ${version}" >/dev/null
-        else
-            run_silent "Instalando Node.js ${version}" \
-                bash -c "export NVM_DIR=\"$nvm_dir\" && source \"$NVM_DIR/nvm.sh\" && nvm install ${version} && nvm alias default ${version}"
-            log_success "Node.js ${version} instalado e definido como padrão."
-        fi
+    # O nvm.sh não foi feito para rodar com set -eu, por isso o subshell.
+    nvm_run() (
+        set +euo pipefail
+        # shellcheck disable=SC1091 # só existe depois da instalação do NVM
+        source "$NVM_DIR/nvm.sh" --no-use
+        nvm "$@"
+    )
+
+    if nvm_run ls "$version" &>/dev/null; then
+        log_info "Node.js ${version} já está instalado."
     else
-        log_warning "NVM não disponível na sessão. Execute: nvm install ${version}"
+        run_silent "Instalando Node.js ${version}" nvm_run install "$version"
     fi
+    run_silent "Definindo Node.js ${version} como padrão" nvm_run alias default "$version"
 
     log_success "NVM + Node.js ${version} prontos."
 }
@@ -321,7 +379,7 @@ install_php() {
 
     local version="$PHP_VERSION"
     if [[ "$version" == "keep" ]]; then
-        version=$(php -v | head -n 1 | cut -d " " -f 2 | cut -d "." -f 1,2)
+        version="$CURRENT_PHP_VERSION"
         log_info "Mantendo versão atual do PHP: $version"
     else
         log_info "Configurando PHP ${version}..."
@@ -329,34 +387,31 @@ install_php() {
         setup_repo() {
             if [[ "$OS_ID" == "ubuntu" ]]; then
                 log_info "Configurando PPA Ondrej para Ubuntu..."
-                sudo apt-get update >/dev/null
-                sudo apt-get install -y ca-certificates curl gnupg >/dev/null
+                apt_get update >/dev/null
+                apt_get install -y ca-certificates curl gnupg >/dev/null
 
                 local keyring="/usr/share/keyrings/ondrej-php.gpg"
                 sudo rm -f "$keyring"
                 sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4F4EA0AAE5267A6C" \
-                    | sudo gpg --dearmor -o "$keyring" 2>/dev/null || \
-                    sudo gpg --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
+                    | sudo gpg --batch --yes --dearmor -o "$keyring" 2>/dev/null || \
+                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
 
-                echo "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main" \
-                    | sudo tee /etc/apt/sources.list.d/php.list > /dev/null
-
+                add_apt_repo php "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main"
             elif [[ "$OS_ID" == "debian" ]]; then
                 log_info "Configurando Repositório Sury para Debian..."
-                sudo apt-get update >/dev/null
-                sudo apt-get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
+                apt_get update >/dev/null
+                apt_get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
 
-                sudo curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
-                sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+                local keyring_deb; keyring_deb="$(mktemp --suffix=.deb)"
+                curl -fsSLo "$keyring_deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
+                sudo dpkg -i "$keyring_deb"
+                rm -f "$keyring_deb"
 
-                sudo sh -c "echo 'deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ ${OS_CODENAME} main' > /etc/apt/sources.list.d/php.list"
+                add_apt_repo php "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ ${OS_CODENAME} main"
             else
                 log_warning "Distribuição não suportada automaticamente para repositório PHP customizado: $OS_ID. Tentando pacotes padrão."
-                return 0
             fi
-            sudo apt-get update -y >/dev/null
         }
-        export -f setup_repo
         run_silent "Configurando repositório PHP" setup_repo
     fi
 
@@ -369,8 +424,7 @@ install_php() {
         "php${version}-readline" "php${version}-tokenizer" "php${version}-fileinfo"
     )
 
-    pkg_install "Garantindo pacotes PHP ${version} e extensões" \
-        bash -c "DEBIAN_FRONTEND=noninteractive apt-get install -y ${php_packages[*]}" || return 1
+    pkg_install "Garantindo pacotes PHP ${version} e extensões" "${php_packages[@]}"
 
     log_info "Definindo PHP ${version} como padrão do sistema..."
     local binaries=("php" "php-fpm" "phar" "phar.phar" "php-cgi" "php-dbg" "php_dbg")
@@ -380,16 +434,31 @@ install_php() {
         fi
     done
 
+    install_composer() {
+        local installer expected_hash
+        installer="$(mktemp)"
+        expected_hash="$(curl -fsSL https://composer.github.io/installer.sig)"
+        curl -fsSL https://getcomposer.org/installer -o "$installer"
+
+        if ! echo "$expected_hash  $installer" | sha384sum --check --status; then
+            echo "O hash do instalador do Composer não confere. Nada foi executado."
+            rm -f "$installer"
+            return 1
+        fi
+
+        sudo php "$installer" --install-dir=/usr/local/bin --filename=composer
+        rm -f "$installer"
+    }
+
     if ! command -v composer &>/dev/null; then
-        run_silent "Instalando Composer" \
-            bash -c 'curl -sS https://getcomposer.org/installer | sudo php -- --install-dir=/usr/local/bin --filename=composer'
+        run_silent "Instalando Composer" install_composer
     fi
 
     if ! command -v laravel &>/dev/null; then
         export PATH="/usr/local/bin:$PATH"
 
         run_silent "Instalando Laravel Installer" \
-            composer global require laravel/installer --quiet
+            composer global require laravel/installer --no-interaction
 
         local composer_bin; composer_bin=$(composer global config bin-dir --absolute 2>/dev/null || echo "$HOME/.composer/vendor/bin")
         local path_snippet="export PATH=\"\$PATH:${composer_bin}\""
@@ -410,12 +479,11 @@ setup_folders() {
 
     if [[ ! -d "$projects_dir" ]]; then
         sudo mkdir -p "$projects_dir"
-        sudo chown -R "$USER":"$(id -gn)" "$projects_dir"
         log_success "Pasta criada: $projects_dir"
     else
         log_warning "Pasta já existe: $projects_dir"
-        sudo chown -R "$USER":"$(id -gn)" "$projects_dir"
     fi
+    sudo chown "$USER":"$(id -gn)" "$projects_dir"
 
     local symlink="$HOME/projects"
 
@@ -430,12 +498,22 @@ setup_folders() {
 
     local target_config_dir=""
     case "${WEB_SERVER:-none}" in
-        nginx)  target_config_dir="/etc/nginx/sites-available" ;;
+        nginx)
+            target_config_dir="/etc/nginx/conf.d"
+            if [[ -d /etc/nginx/sites-available ]]; then
+                target_config_dir="/etc/nginx/sites-available"
+            fi
+            ;;
         apache) target_config_dir="/etc/apache2/sites-available" ;;
         *)      log_info "Nenhum servidor web selecionado. Pulando symlink de configs." ; return 0 ;;
     esac
 
     local configs_symlink="$HOME/configs"
+    if [[ ! -e "$configs_symlink" && "$(readlink "$configs_symlink")" == "/etc/nginx/sites-available" ]]; then
+        rm "$configs_symlink"
+        log_info "Link quebrado de uma execução antiga removido: $configs_symlink"
+    fi
+
     if [[ -L "$configs_symlink" ]]; then
         log_warning "Symlink de configs já existe: $configs_symlink -> $(readlink "$configs_symlink")"
     elif [[ -d "$configs_symlink" ]]; then
@@ -463,24 +541,20 @@ _install_nginx() {
     fi
 
     if [[ "$PKG_MANAGER" == "apt-get" ]]; then
-        local arch
-        arch="$(dpkg --print-architecture)"
+        add_nginx_repo() {
+            local keyring="/usr/share/keyrings/nginx-archive-keyring.gpg"
+
+            curl -fsSL https://nginx.org/keys/nginx_signing.key | sudo gpg --batch --yes --dearmor -o "$keyring"
+            add_apt_repo nginx "deb [signed-by=${keyring} arch=$(dpkg --print-architecture)] https://nginx.org/packages/${OS_ID} ${OS_CODENAME} nginx"
+        }
 
         if [[ ! -f /etc/apt/sources.list.d/nginx.list ]]; then
-            run_silent "Adicionando repositório oficial do Nginx" \
-                bash -c "curl -fsSL https://nginx.org/keys/nginx_signing.key \
-                    | sudo gpg --dearmor -o /usr/share/keyrings/nginx-archive-keyring.gpg && \
-                    echo \"deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg arch=${arch}] \
-                    http://nginx.org/packages/${OS_ID} ${OS_CODENAME} nginx\" \
-                    | sudo tee /etc/apt/sources.list.d/nginx.list && \
-                    sudo apt-get update -y"
+            run_silent "Adicionando repositório oficial do Nginx" add_nginx_repo
         fi
-
-        run_silent "Instalando Nginx" sudo apt-get install -y nginx
-    else
-        pkg_install "Instalando Nginx" nginx
     fi
-    sudo systemctl enable nginx 2>/dev/null || true
+
+    pkg_install "Instalando Nginx" nginx
+    sudo systemctl enable nginx 2>/dev/null || log_warning "O Nginx não foi habilitado para subir com o sistema."
     log_success "Nginx instalado: $(nginx -v 2>&1)"
 }
 
@@ -492,8 +566,8 @@ _install_apache() {
         return 0
     fi
 
-    run_silent "Instalando Apache" sudo apt-get install -y apache2
-    sudo systemctl enable apache2 2>/dev/null || true
+    pkg_install "Instalando Apache" apache2
+    sudo systemctl enable apache2 2>/dev/null || log_warning "O Apache não foi habilitado para subir com o sistema."
     log_success "Apache instalado."
 }
 
@@ -502,30 +576,17 @@ install_docker() {
 
     if ! command -v docker &>/dev/null; then
         if [[ "$PKG_MANAGER" == "apt-get" ]]; then
-            run_silent "Instalando dependências do Docker" \
-                sudo apt-get install -y ca-certificates curl
+            add_docker_repo() {
+                sudo install -m 0755 -d /etc/apt/keyrings
+                sudo curl -fsSL "https://download.docker.com/linux/${OS_ID}/gpg" -o /etc/apt/keyrings/docker.asc
+                sudo chmod a+r /etc/apt/keyrings/docker.asc
+                add_apt_repo docker "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${OS_ID} ${OS_CODENAME} stable"
+            }
 
-            run_silent "Adicionando chave GPG do Docker" \
-                bash -c "
-                    sudo install -m 0755 -d /etc/apt/keyrings
-                    sudo curl -fsSL https://download.docker.com/linux/${OS_ID}/gpg \
-                        -o /etc/apt/keyrings/docker.asc
-                    sudo chmod a+r /etc/apt/keyrings/docker.asc
-                "
-
-            run_silent "Adicionando repositório do Docker" \
-                bash -c "
-                    echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
-                    https://download.docker.com/linux/${OS_ID} \
-                    ${OS_CODENAME} stable\" \
-                    | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-                    sudo apt-get update -y
-                "
-
-            run_silent "Instalando Docker Engine + Compose plugin" \
-                sudo apt-get install -y \
-                    docker-ce docker-ce-cli containerd.io \
-                    docker-buildx-plugin docker-compose-plugin
+            pkg_install "Instalando dependências do Docker" ca-certificates curl
+            run_silent "Adicionando repositório do Docker" add_docker_repo
+            pkg_install "Instalando Docker Engine + Compose plugin" \
+                docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
         else
             pkg_install "Instalando Docker" docker docker-compose
         fi
@@ -553,33 +614,38 @@ install_docker() {
     fi
 
     local db_dir="$HOME/database"
-    [[ ! -d "$db_dir" ]] && mkdir -p "$db_dir" && log_info "Pasta ~/database criada."
+    mkdir -p "$db_dir"
 
-    local compose_url="https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/refs/heads/main/docs/docker-compose.yml"
+    local compose_url="${COMPOSE_URL:-https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/refs/heads/main/docs/docker-compose.yml}"
     local compose_dest="$db_dir/docker-compose.yml"
 
     if [[ ! -f "$compose_dest" ]]; then
         run_silent "Baixando docker-compose.yml" \
             curl -fsSL "$compose_url" -o "$compose_dest"
     else
-        log_warning "~/database/docker-compose.yml já existe."
+        log_warning "$compose_dest já existe."
     fi
 
-    if [[ -f "$compose_dest" ]]; then
-        log_info "Subindo containers..."
-        local services
-        services=$(sudo docker compose -f "$compose_dest" config --services 2>/dev/null) || services=""
+    log_info "Subindo containers..."
+    local services output
+    local not_started=()
+    services="$(sudo docker compose -f "$compose_dest" config --services)"
 
-        for service in $services; do
-            local tmp; tmp="$(mktemp)"
-            sudo docker compose -f "$compose_dest" up -d "$service" >"$tmp" 2>&1 \
-                && log_success "Container iniciado: ${service}" \
-                || log_warning "Falha ao subir '${service}'. Verifique: sudo docker compose -f ~/database/docker-compose.yml up -d ${service}"
-            rm -f "$tmp"
-        done
+    for service in $services; do
+        if output="$(sudo docker compose -f "$compose_dest" up -d "$service" 2>&1)"; then
+            log_success "Container iniciado: ${service}"
+        else
+            log_warning "Falha ao subir '${service}'. Verifique: sudo docker compose -f ~/database/docker-compose.yml up -d ${service}"
+            tail -n 1 <<< "$output"
+            not_started+=("$service")
+        fi
+    done
+
+    if [[ ${#not_started[@]} -gt 0 ]]; then
+        log_warning "Docker instalado, mas estes containers não subiram: ${not_started[*]}"
+    else
+        log_success "Docker pronto. Containers em ~/database/"
     fi
-
-    log_success "Docker pronto. Containers em ~/database/"
 }
 
 setup_ssh() {
@@ -601,9 +667,7 @@ setup_ssh() {
             return 0
         fi
 
-        ssh-keygen -t ed25519 -C "$SSH_EMAIL" -N "" -f "$key_file" &>/dev/null
-        eval "$(ssh-agent -s)" > /dev/null 2>&1
-        ssh-add "$key_file" &>/dev/null
+        ssh-keygen -q -t ed25519 -C "$SSH_EMAIL" -N "" -f "$key_file"
         log_success "Chave SSH gerada."
     fi
 
@@ -643,6 +707,7 @@ sudo -v
 
 ( while kill -0 "$$" 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 30; done ) &
 SUDO_KEEPALIVE_PID=$!
+# shellcheck disable=SC2031 # a lista do script principal é outra, ver run_isolated
 BACKGROUND_PIDS+=("$SUDO_KEEPALIVE_PID")
 
 if [[ "$OS_ID" == "ubuntu" ]]; then
@@ -657,7 +722,8 @@ fi
 select_arrow "Instalar ZSH + Oh My Zsh?" \
     "Sim  (recomendado)" \
     "Não"
-[[ $ARROW_REPLY -eq 0 ]] && INSTALL_ZSH=true || INSTALL_ZSH=false
+INSTALL_ZSH=false
+if [[ $ARROW_REPLY -eq 0 ]]; then INSTALL_ZSH=true; fi
 export INSTALL_ZSH
 
 select_arrow "Qual servidor web você deseja instalar?" \
@@ -672,13 +738,13 @@ export WEB_SERVER
 
 CURRENT_PHP_VERSION=""
 if command -v php &>/dev/null; then
-    CURRENT_PHP_VERSION=$(php -v | head -n 1 | cut -d " " -f 2 | cut -d "." -f 1,2)
+    CURRENT_PHP_VERSION="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
     log_info "PHP $CURRENT_PHP_VERSION detectado no sistema."
 fi
 
 PHP_OPTIONS=()
 [[ -n "$CURRENT_PHP_VERSION" ]] && PHP_OPTIONS+=("Manter versão atual ($CURRENT_PHP_VERSION)")
-PHP_OPTIONS+=("PHP 8.5 (experimental/PPA)" "PHP 8.4 (estável)" "PHP 8.3 (recomendado)" "Pular instalação do PHP")
+PHP_OPTIONS+=("PHP 8.5 (suporte até 12/2029)" "PHP 8.4 (suporte até 12/2028)" "PHP 8.3 (recomendado, suporte até 12/2027)" "Pular instalação do PHP")
 
 select_arrow "Qual versão do PHP instalar?" "${PHP_OPTIONS[@]}"
 
@@ -701,11 +767,11 @@ fi
 export PHP_VERSION
 
 select_arrow "Qual versão do Node.js instalar?" \
-    "Node 25" \
-    "Node 24  (LTS atual - recomendado)" \
-    "Node 23" \
-    "Node 22  (LTS ativo)" \
-    "Node 20  (LTS manutenção)"
+    "Node 25  (sem suporte desde 06/2026)" \
+    "Node 24  (LTS até 04/2028 - recomendado)" \
+    "Node 23  (sem suporte desde 06/2025)" \
+    "Node 22  (LTS até 04/2027)" \
+    "Node 20  (sem suporte desde 04/2026)"
 
 case $ARROW_REPLY in
     0) NODE_VERSION="25" ;;
@@ -721,7 +787,7 @@ FAILED_MODULES=()
 run_module() {
     local name="$1" fn="$2"
     set +e
-    $fn
+    run_isolated "$fn"
     local code=$?
     set -e
     if [[ $code -ne 0 ]]; then
@@ -739,13 +805,14 @@ run_module "folders"  "setup_folders"
 run_module "docker" "install_docker"
 run_module "ssh"    "setup_ssh"
 
+STILL_FAILED=()
+
 if [[ ${#FAILED_MODULES[@]} -gt 0 ]]; then
     echo -e "\n${BOLD}${YELLOW}Retentando módulos com falha...${RESET}"
-    STILL_FAILED=()
     for entry in "${FAILED_MODULES[@]}"; do
         mod_name="${entry%%:*}"; mod_fn="${entry##*:}"
         log_info "Retentando: ${mod_name}..."
-        set +e; $mod_fn; retry_code=$?; set -e
+        set +e; run_isolated "$mod_fn"; retry_code=$?; set -e
         if [[ $retry_code -ne 0 ]]; then
             STILL_FAILED+=("$mod_name")
             log_error "Módulo '${mod_name}' falhou novamente."
@@ -753,14 +820,15 @@ if [[ ${#FAILED_MODULES[@]} -gt 0 ]]; then
             log_success "Módulo '${mod_name}' concluído na segunda tentativa."
         fi
     done
-    [[ ${#STILL_FAILED[@]} -gt 0 ]] && \
-        echo -e "\n${RED}Atenção manual necessária: ${STILL_FAILED[*]}${RESET}"
 fi
 
 kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
 
-echo -e "${GREEN}${BOLD}"
-cat << "EOF"
+if [[ ${#STILL_FAILED[@]} -gt 0 ]]; then
+    echo -e "\n${RED}Atenção manual necessária: ${STILL_FAILED[*]}${RESET}"
+else
+    echo -e "${GREEN}${BOLD}"
+    cat << "EOF"
     _____ ______ _______ _    _ _____     _____ ____  __  __ _____  _      ______ _______ ______
    / ____|  ____|__   __| |  | |  __ \   / ____/ __ \|  \/  |  __ \| |    |  ____|__   __|  ____|
   | (___ | |__     | |  | |  | | |__) | | |   | |  | | \  / | |__) | |    | |__     | |  | |__
@@ -769,12 +837,23 @@ cat << "EOF"
   |_____/|______|  |_|   \____/|_|       \_____\____/|_|  |_|_|    |______|______|  |_|  |______|
 
 EOF
-echo -e "${RESET}"
+    echo -e "${RESET}"
+fi
+
 echo -e ""
 echo -e "  • Projetos: ${BOLD}/var/www/projects${RESET}  →  ~/projects"
-echo -e "  • Docker:   ${BOLD}~/database/docker-compose.yml${RESET}"
-echo -e "  • Containers: MySQL · MinIO · Mailpit"
+if [[ " ${STILL_FAILED[*]} " != *" docker "* ]]; then
+    RUNNING_SERVICES="$(sudo docker compose -f "$HOME/database/docker-compose.yml" ps --services --status running)" || RUNNING_SERVICES=""
+    echo -e "  • Docker:   ${BOLD}~/database/docker-compose.yml${RESET}"
+    echo -e "  • Containers no ar: ${RUNNING_SERVICES//$'\n'/ · }"
+fi
 echo -e ""
+
+if ! command -v zsh &>/dev/null; then
+    echo -e "${YELLOW}Abra um novo terminal para usar o que foi instalado.${RESET}\n"
+    exit $(( ${#STILL_FAILED[@]} > 0 ))
+fi
+
 echo -e "${YELLOW}Entrando no ZSH...${RESET}\n"
 
 exec zsh

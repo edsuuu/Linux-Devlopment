@@ -1,0 +1,88 @@
+name: scripts
+
+on:
+  push:
+    paths:
+      - scripts/**
+      - docs/docker-compose.yml
+      - tests/scripts/**
+      - .github/workflows/scripts.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripts-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [tests/scripts, scripts/dev-machine-setup, scripts/deploy]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Driver de pseudo-terminal
+        if: matrix.folder == 'tests/scripts'
+        run: python3 tests/scripts/drive.py
+      - name: shellcheck
+        run: shellcheck -x ${{ matrix.folder }}/*.sh
+
+  dev-setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'ubuntu:22.04', 'debian:12']
+        scenario: [full, no-zsh]
+    env:
+      IMAGE: ${{ matrix.image }}
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sobe a máquina limpa
+        run: tests/scripts/machine.sh "$IMAGE"
+      - name: Roda o script de máquina local
+        run: docker exec -e TERM=xterm machine su - dev -c "bash /repo/tests/scripts/dev.sh $SCENARIO /out" | tee out/checks.txt
+      - name: Nome do artefato
+        if: always()
+        run: echo "ARTIFACT=dev-${IMAGE/:/-}-$SCENARIO" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: out
+
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scenario: clean, node: '24', user: dev }
+          - { scenario: clean, node: '26', user: dev }
+          - { scenario: existing, node: '24', user: root }
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      NODE_VERSION: ${{ matrix.node }}
+      MACHINE_USER: ${{ matrix.user }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sobe a máquina limpa
+        run: tests/scripts/machine.sh ubuntu:24.04
+      - name: Roda os scripts de servidor
+        run: docker exec -e TERM=xterm machine su - "$MACHINE_USER" -c "bash /repo/tests/scripts/deploy.sh $SCENARIO $NODE_VERSION /out" | tee out/checks.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: deploy-${{ matrix.scenario }}-node-${{ matrix.node }}
+          path: out

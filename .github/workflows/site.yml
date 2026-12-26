@@ -1,0 +1,79 @@
+name: site
+
+on:
+  push:
+    paths:
+      - index.html
+      - site/**
+      - docs/**
+      - README.md
+      - _config.yml
+      - tests/site/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/jekyll-build-pages@v1
+      - name: Confere o que seria publicado
+        run: |
+          cd _site
+          for file in index.html site/{deploy,docker,nginx,ssh,ssl,zsh}.html site/assets/{style.css,app.js} docs/{ssh,docker,zsh,nginx-HTTPS,certificado_ssl}.html docs/docker-compose.yml settings.json; do
+            test -f "$file"; echo "OK    $file"
+          done
+          for path in docs/{plano,decisoes,pendencias}.{html,md} tests scripts README.md README.html; do
+            test ! -e "$path"; echo "OK    fora: $path"
+          done
+          cmp index.html ../index.html
+          for guide in ssh:ssh docker:docker zsh:zsh nginx-HTTPS:nginx certificado_ssl:ssl; do
+            grep -q "href=\"https://edsuuu.github.io/Linux-Devlopment/site/${guide#*:}.html\"" "docs/${guide%:*}.html"
+          done
+          cd ..
+          if grep -ri tailwind index.html site; then exit 1; fi
+
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: tests/site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.browser }}
+          path: tests/site/shots
+
+  guides:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck tests/site/guides.sh
+      - run: tests/site/guides.sh

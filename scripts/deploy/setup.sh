@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
+
+# No Debian o nginx mora em /usr/sbin, fora do PATH de usuario comum.
+export PATH="$PATH:/usr/sbin:/sbin"
 
 BASE="/var/www/projects"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +31,7 @@ spin() {
     LOG="$(mktemp)"
     "$@" > "$LOG" 2>&1 &
     local PID=$!
-    local FRAMES='|/-\' I=0
+    local FRAMES="|/-\\" I=0
     while kill -0 "$PID" 2> /dev/null; do
         printf "\r${CYAN}[....]${RESET} %s %s" "$MSG" "${FRAMES:$((I++ % 4)):1}"
         sleep 0.2
@@ -74,8 +76,8 @@ select_arrow() {
             IFS= read -rsn1 -t 0.1 K2 < /dev/tty || true
             IFS= read -rsn1 -t 0.1 K3 < /dev/tty || true
             case "${K2}${K3}" in
-                '[A') [ "$SELECTED" -gt 0 ] && SELECTED=$((SELECTED - 1)) || true ;;
-                '[B') [ "$SELECTED" -lt $((COUNT - 1)) ] && SELECTED=$((SELECTED + 1)) || true ;;
+                '[A') if [ "$SELECTED" -gt 0 ]; then SELECTED=$((SELECTED - 1)); fi ;;
+                '[B') if [ "$SELECTED" -lt $((COUNT - 1)) ]; then SELECTED=$((SELECTED + 1)); fi ;;
             esac
         elif [ -z "$K1" ]; then
             break
@@ -89,6 +91,39 @@ select_arrow() {
     ARROW_REPLY="$SELECTED"
 }
 
+# Sem perguntas do debconf, do needrestart nem do dpkg: elas ficariam escondidas
+# atras do spinner. Arquivo de configuracao alterado a mao e mantido.
+apt_get() {
+    $SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+apache_packages() {
+    dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' 'apache2*' 'libapache2-mod-php*' 2> /dev/null \
+        | awk '$2 == "installed" { print $1 }' || true
+}
+
+install_composer() {
+    local INSTALLER EXPECTED_HASH
+    INSTALLER="$(mktemp)"
+    EXPECTED_HASH="$(curl -fsSL https://composer.github.io/installer.sig)"
+    curl -fsSL https://getcomposer.org/installer -o "$INSTALLER"
+
+    if ! echo "$EXPECTED_HASH  $INSTALLER" | sha384sum --check --status; then
+        echo "o hash do instalador do Composer nao confere — nada foi executado"
+        rm -f "$INSTALLER"
+        return 1
+    fi
+
+    $SUDO php "$INSTALLER" --install-dir=/usr/local/bin --filename=composer
+    rm -f "$INSTALLER"
+}
+
+add_node_repo() {
+    curl -fsSL "https://deb.nodesource.com/setup_$NODE_VERSION.x" \
+        | $SUDO env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a bash -
+}
+
 select_arrow 0 "O que voce quer fazer?" \
     "Instalacao completa  (servidor + projeto)" \
     "Apenas o projeto  (servidor ja provisionado)"
@@ -96,10 +131,10 @@ MODE="$ARROW_REPLY"
 
 if [ "$MODE" -eq 0 ]; then
     select_arrow 1 "Qual versao do Node.js?" \
-        "Node 26" \
-        "Node 24  (LTS atual)" \
-        "Node 22  (LTS)" \
-        "Node 20  (LTS em manutencao)"
+        "Node 26  (LTS ate 04/2029)" \
+        "Node 24  (LTS ate 04/2028)" \
+        "Node 22  (LTS ate 04/2027)" \
+        "Node 20  (sem suporte desde 04/2026)"
     case "$ARROW_REPLY" in
         0) NODE_VERSION="26" ;;
         1) NODE_VERSION="24" ;;
@@ -107,36 +142,46 @@ if [ "$MODE" -eq 0 ]; then
         3) NODE_VERSION="20" ;;
     esac
 
-    spin "preparando apt" $SUDO apt-get update -qq
-    spin "instalando dependencias base" $SUDO apt-get install -y -qq curl ca-certificates gnupg
+    # A senha do sudo e pedida aqui: dentro do spinner o pedido fica escondido.
+    $SUDO true
 
+    spin "preparando apt" apt_get update -qq
+    spin "instalando dependencias base" apt_get install -y -qq curl ca-certificates gnupg git openssh-client
+
+    APACHE_BEFORE="$(apache_packages)"
     spin "instalando PHP + extensoes (versao disponivel no apt)" \
-        $SUDO apt-get install -y -qq php-{cli,fpm,mbstring,xml,curl,mysql,sqlite3,zip,gd,bcmath,intl}
+        apt_get install -y -qq php-{cli,fpm,mbstring,xml,curl,mysql,sqlite3,zip,gd,bcmath,intl}
+    mapfile -t APACHE_PKGS < <(apache_packages)
 
-    APACHE_PKGS="$(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' 'apache2*' 'libapache2-mod-php*' 2> /dev/null | awk '$2 == "installed" { print $1 }' || true)"
-    if [ -n "$APACHE_PKGS" ]; then
+    if [ -n "$APACHE_BEFORE" ]; then
+        log_warn "o Apache ja estava nesta maquina e nao foi tocado — ele e o nginx usam a porta 80, e so um dos dois sobe a cada boot"
+        log_warn "para ficar so com o nginx: $SUDO systemctl disable --now apache2 && $SUDO systemctl restart nginx"
+    elif [ "${#APACHE_PKGS[@]}" -gt 0 ]; then
         $SUDO systemctl disable --now apache2 2> /dev/null || true
-        spin "removendo apache2 (o deploy usa nginx)" $SUDO apt-get purge -y -qq $APACHE_PKGS
-        spin "limpando dependencias orfas" $SUDO apt-get autoremove -y -qq
+        spin "removendo apache2 (o deploy usa nginx)" apt_get purge -y -qq "${APACHE_PKGS[@]}"
+        spin "limpando dependencias orfas" apt_get autoremove -y -qq
     fi
 
     if command -v composer > /dev/null; then
-        log_info "Composer ja instalado: $(composer --version) — pulando"
+        log_info "Composer ja instalado: $(composer --version --no-interaction) — pulando"
     else
-        spin "instalando Composer" bash -c "curl -fsSL https://getcomposer.org/installer | $SUDO php -- --install-dir=/usr/local/bin --filename=composer"
+        spin "instalando Composer" install_composer
     fi
 
-    spin "adicionando repositorio do Node $NODE_VERSION (nodesource)" \
-        bash -c "curl -fsSL https://deb.nodesource.com/setup_$NODE_VERSION.x | $SUDO bash -"
-    spin "instalando Node" $SUDO apt-get install -y -qq nodejs
+    spin "adicionando repositorio do Node $NODE_VERSION (nodesource)" add_node_repo
+    spin "instalando Node" apt_get install -y -qq nodejs
 
     if command -v nginx > /dev/null; then
         log_info "nginx ja instalado: $(nginx -v 2>&1) — pulando"
     else
-        spin "instalando nginx" $SUDO apt-get install -y -qq nginx
+        spin "instalando nginx" apt_get install -y -qq nginx
         $SUDO systemctl enable --now nginx 2> /dev/null || true
     fi
 
+    # O Node deixou de trazer o corepack a partir do 25.
+    if ! command -v corepack > /dev/null; then
+        spin "instalando corepack" $SUDO npm install -g corepack
+    fi
     log_info "habilitando pnpm via corepack"
     $SUDO corepack enable
     log_info "fixe a versao no projeto: \"packageManager\": \"pnpm@10.12.1\" no package.json (sem isso o corepack baixa o pnpm mais novo, que pode exigir Node mais novo)"
@@ -150,6 +195,32 @@ read -rp "Dominio do site (vazio = nao configurar o nginx): " DOMAIN
 
 if [ -z "$PROJECT" ] || [ -z "$REPOSITORY" ]; then
     log_error "nome do projeto e URL do repositorio sao obrigatorios"
+    exit 1
+fi
+
+# Os valores entram em caminho, na config do nginx e no script de deploy gerado.
+PROJECT_PATTERN='^[A-Za-z0-9][A-Za-z0-9._-]*$'
+REPOSITORY_PATTERN='^[A-Za-z0-9/][A-Za-z0-9._~:/@%+=-]*$'
+BRANCH_PATTERN='^[[:alnum:]_][[:alnum:]._/@#+=-]*$'
+DOMAIN_PATTERN='^[A-Za-z0-9.*_-]+( +[A-Za-z0-9.*_-]+)*$'
+
+if ! [[ "$PROJECT" =~ $PROJECT_PATTERN ]]; then
+    log_error "nome de projeto invalido: '$PROJECT' — use letras, numeros, ponto, hifen e sublinhado, comecando por letra ou numero"
+    exit 1
+fi
+
+if ! [[ "$REPOSITORY" =~ $REPOSITORY_PATTERN ]]; then
+    log_error "URL de repositorio invalida: '$REPOSITORY' — exemplo: git@github.com:usuario/projeto.git"
+    exit 1
+fi
+
+if ! [[ "$BRANCH" =~ $BRANCH_PATTERN ]]; then
+    log_error "nome de branch invalido: '$BRANCH'"
+    exit 1
+fi
+
+if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ $DOMAIN_PATTERN ]]; then
+    log_error "dominio invalido: '$DOMAIN' — so o nome, sem http:// nem barra; mais de um, separe por espaco"
     exit 1
 fi
 
@@ -173,6 +244,15 @@ if [ -d "$PROJECT_DIR" ]; then
     exit 1
 fi
 
+if [ -n "$DOMAIN" ]; then
+    for SITE in "/etc/nginx/sites-available/$PROJECT" "/etc/nginx/sites-enabled/$PROJECT"; do
+        if [ -e "$SITE" ] || [ -L "$SITE" ]; then
+            log_error "o nginx ja tem um site em $SITE — escolha outro nome, ou deixe o dominio vazio para nao mexer no nginx"
+            exit 1
+        fi
+    done
+fi
+
 log_info "criando estrutura em $PROJECT_DIR"
 $SUDO mkdir -p "$PROJECT_DIR"/{releases,shared/storage}
 $SUDO mkdir -p "$PROJECT_DIR"/shared/storage/{app/public,framework/{cache/data,sessions,testing,views},logs}
@@ -188,13 +268,17 @@ if [ ! -f "$HOME/.ssh/id_ed25519" ]; then
 fi
 
 if [ -n "$DOMAIN" ]; then
-    if command -v nginx > /dev/null; then
+    if ! command -v nginx > /dev/null; then
+        log_warn "nginx nao esta instalado — pulando a configuracao do site"
+    elif [ ! -d /etc/nginx/sites-available ] || [ ! -d /etc/nginx/sites-enabled ]; then
+        log_warn "este nginx nao usa sites-available e sites-enabled — pulando a configuracao do site, crie a sua em /etc/nginx/conf.d"
+    else
         PHP_SHORT="$("$PHP_BINARY" -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
         NGINX_CONF="/etc/nginx/sites-available/$PROJECT"
         FPM_SOCKET="/run/php/php$PHP_SHORT-fpm.sock"
 
         if [ ! -S "$FPM_SOCKET" ]; then
-            FPM_ATIVO="$(ls -1 /run/php/php*-fpm.sock 2> /dev/null | head -n 1 || true)"
+            FPM_ATIVO="$(compgen -G '/run/php/php*-fpm.sock' | head -n 1 || true)"
             if [ -n "$FPM_ATIVO" ]; then
                 log_warn "o CLI e $PHP_SHORT mas o php-fpm no ar e $(basename "$FPM_ATIVO" | sed 's/^php//; s/-fpm.sock$//') — usando $FPM_ATIVO no nginx"
                 FPM_SOCKET="$FPM_ATIVO"
@@ -243,14 +327,18 @@ EOF
 
         $SUDO ln -sfn "$NGINX_CONF" "/etc/nginx/sites-enabled/$PROJECT"
 
-        if $SUDO nginx -t > /dev/null 2>&1; then
-            $SUDO systemctl reload nginx
-            log_info "nginx servindo $DOMAIN a partir de $PROJECT_DIR/current/public"
+        if NGINX_CHECK="$($SUDO nginx -t 2>&1)"; then
+            if $SUDO systemctl reload nginx 2> /dev/null; then
+                log_info "nginx servindo $DOMAIN a partir de $PROJECT_DIR/current/public"
+            else
+                log_warn "config do site pronta, mas o nginx nao esta no ar — libere a porta 80 e rode: $SUDO systemctl restart nginx"
+            fi
         else
-            log_error "config do nginx invalida — revise $NGINX_CONF e rode: sudo nginx -t"
+            $SUDO rm -f "/etc/nginx/sites-enabled/$PROJECT"
+            log_error "config do nginx invalida — o site $PROJECT ficou desabilitado:"
+            echo "$NGINX_CHECK" >&2
+            log_warn "revise $NGINX_CONF, refaca o link em /etc/nginx/sites-enabled e rode: $SUDO nginx -t"
         fi
-    else
-        log_warn "nginx nao esta instalado — pulando a configuracao do site"
     fi
 fi
 
@@ -258,6 +346,7 @@ TEMPLATE="$SCRIPT_DIR/deploy.template.sh"
 if [ ! -f "$TEMPLATE" ]; then
     BASE_URL="${BASE_URL:-https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/refs/heads/main/scripts/deploy}"
     TEMPLATE="$(mktemp)"
+    trap 'rm -f "$TEMPLATE"' EXIT
     log_info "baixando deploy.template.sh"
     curl -fsSL "$BASE_URL/deploy.template.sh" -o "$TEMPLATE"
 fi

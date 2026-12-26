@@ -34,5 +34,4 @@ services:
 
 volumes:
   mysql_data:
-  postgres_data:
   minio_data:
