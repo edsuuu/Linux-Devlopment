@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Roda dentro do container, como o usuário dev, numa sessão de login.
-# Uso: dev.sh full|no-zsh <pasta das transcrições>
+# Uso: dev.sh full|no-zsh|zsh-retry <pasta das transcrições>
 # As aspas simples são de propósito: quem expande é o shell de cada conferência, e "~" é só rótulo.
 # shellcheck disable=SC2016,SC2088
 set -uo pipefail
@@ -107,6 +107,38 @@ if [ "$SCENARIO" = "no-zsh" ]; then
     echo "== Ctrl+C no meio de um passo"
     run_setup 130 interrupted "${MENU_STEPS[@]}" 'Instalando pacotes básicos...=>\x03'
     check "não segue para o próximo módulo" bash -c '! grep "Configurando NVM" "$1"' _ "$TRANSCRIPT"
+
+    echo "== $FAILURES falha(s)"
+    exit $((FAILURES > 0))
+fi
+
+if [ "$SCENARIO" = "zsh-retry" ]; then
+    # O primeiro download do Oh My Zsh falha, como num 503 do GitHub.
+    sudo tee /usr/local/bin/curl > /dev/null << 'EOF'
+#!/bin/bash
+if [[ "$*" == *ohmyzsh* ]] && mkdir /tmp/ohmyzsh-falhou 2> /dev/null; then
+    echo 'curl: (22) The requested URL returned error: 503' >&2
+    exit 22
+fi
+exec /usr/bin/curl "$@"
+EOF
+    sudo chmod +x /usr/local/bin/curl
+
+    echo "== ZSH só instala na segunda tentativa"
+    run_setup 0 zsh-retry \
+        '› Sim=>\r' \
+        '› Nginx=>\x1b[B' '› Apache=>\x1b[B' '› Nenhum=>\r' \
+        '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\r' \
+        '› Node 25=>\x1b[B' '› Node 24=>\r' \
+        'E-mail: =>\r' \
+        'Entrando no ZSH=>exit 0\r'
+    check "o ZSH passa na segunda tentativa" grep -q "Módulo 'zsh' concluído na segunda tentativa" "$TRANSCRIPT"
+    check "Node 24 no terminal" zsh -ic 'node -v | grep "^v24\."'
+    check "Laravel Installer no terminal" zsh -ic 'laravel --version'
+    for rc in ~/.zshrc ~/.bashrc; do
+        check "NVM e Composer uma vez só em $rc" test \
+            "$(grep -c 'export NVM_DIR' "$rc") $(grep -c 'composer/vendor/bin' "$rc")" = '1 1'
+    done
 
     echo "== $FAILURES falha(s)"
     exit $((FAILURES > 0))
