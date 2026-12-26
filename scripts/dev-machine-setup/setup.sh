@@ -142,7 +142,7 @@ detect_environment() {
     if [[ -f /etc/os-release ]]; then
         . /etc/os-release
         OS_ID=$ID
-        OS_CODENAME=${UBUNTU_CODENAME:-$VERSION_CODENAME}
+        OS_CODENAME=${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}
     else
         OS_ID=$(uname -s | tr '[:upper:]' '[:lower:]')
         OS_CODENAME=""
@@ -172,11 +172,29 @@ detect_environment() {
     export IS_WSL OS_ID OS_CODENAME PKG_MANAGER
 }
 
+# Sem perguntas do debconf, do needrestart nem do dpkg: elas ficariam escondidas
+# atrás do spinner. Arquivo de configuração alterado à mão é mantido.
+apt_get() {
+    sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+# A lista sai se o update falhar, para um repositório ruim não travar os próximos passos.
+add_apt_repo() {
+    local list="/etc/apt/sources.list.d/$1.list"
+
+    echo "$2" | sudo tee "$list" >/dev/null
+    apt_get update -y && return 0
+
+    sudo rm -f "$list"
+    return 1
+}
+
 pkg_install() {
     local msg="$1"; shift
     case "$PKG_MANAGER" in
         apt-get)
-            run_silent "$msg" sudo apt-get install -y "$@"
+            run_silent "$msg" apt_get install -y "$@"
             ;;
         dnf)
             run_silent "$msg" sudo dnf install -y "$@"
@@ -195,8 +213,8 @@ install_packages() {
 
     case "$PKG_MANAGER" in
         apt-get)
-            run_silent "Atualizando lista de pacotes" sudo apt-get update -y
-            run_silent "Atualizando pacotes instalados" sudo apt-get upgrade -y
+            run_silent "Atualizando lista de pacotes" apt_get update -y
+            run_silent "Atualizando pacotes instalados" apt_get upgrade -y
             ;;
         dnf)
             run_silent "Atualizando pacotes" sudo dnf upgrade -y
@@ -351,34 +369,31 @@ install_php() {
         setup_repo() {
             if [[ "$OS_ID" == "ubuntu" ]]; then
                 log_info "Configurando PPA Ondrej para Ubuntu..."
-                sudo apt-get update >/dev/null
-                sudo apt-get install -y ca-certificates curl gnupg >/dev/null
+                apt_get update >/dev/null
+                apt_get install -y ca-certificates curl gnupg >/dev/null
 
                 local keyring="/usr/share/keyrings/ondrej-php.gpg"
                 sudo rm -f "$keyring"
                 sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4F4EA0AAE5267A6C" \
-                    | sudo gpg --dearmor -o "$keyring" 2>/dev/null || \
-                    sudo gpg --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
+                    | sudo gpg --batch --yes --dearmor -o "$keyring" 2>/dev/null || \
+                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
 
-                echo "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main" \
-                    | sudo tee /etc/apt/sources.list.d/php.list > /dev/null
-
+                add_apt_repo php "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main"
             elif [[ "$OS_ID" == "debian" ]]; then
                 log_info "Configurando Repositório Sury para Debian..."
-                sudo apt-get update >/dev/null
-                sudo apt-get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
+                apt_get update >/dev/null
+                apt_get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
 
-                sudo curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
-                sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+                local keyring_deb; keyring_deb="$(mktemp --suffix=.deb)"
+                curl -fsSLo "$keyring_deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
+                sudo dpkg -i "$keyring_deb"
+                rm -f "$keyring_deb"
 
-                sudo sh -c "echo 'deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ ${OS_CODENAME} main' > /etc/apt/sources.list.d/php.list"
+                add_apt_repo php "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ ${OS_CODENAME} main"
             else
                 log_warning "Distribuição não suportada automaticamente para repositório PHP customizado: $OS_ID. Tentando pacotes padrão."
-                return 0
             fi
-            sudo apt-get update -y >/dev/null
         }
-        export -f setup_repo
         run_silent "Configurando repositório PHP" setup_repo
     fi
 
@@ -391,8 +406,7 @@ install_php() {
         "php${version}-readline" "php${version}-tokenizer" "php${version}-fileinfo"
     )
 
-    pkg_install "Garantindo pacotes PHP ${version} e extensões" \
-        bash -c "DEBIAN_FRONTEND=noninteractive apt-get install -y ${php_packages[*]}" || return 1
+    pkg_install "Garantindo pacotes PHP ${version} e extensões" "${php_packages[@]}"
 
     log_info "Definindo PHP ${version} como padrão do sistema..."
     local binaries=("php" "php-fpm" "phar" "phar.phar" "php-cgi" "php-dbg" "php_dbg")
@@ -485,24 +499,20 @@ _install_nginx() {
     fi
 
     if [[ "$PKG_MANAGER" == "apt-get" ]]; then
-        local arch
-        arch="$(dpkg --print-architecture)"
+        add_nginx_repo() {
+            local keyring="/usr/share/keyrings/nginx-archive-keyring.gpg"
+
+            curl -fsSL https://nginx.org/keys/nginx_signing.key | sudo gpg --batch --yes --dearmor -o "$keyring"
+            add_apt_repo nginx "deb [signed-by=${keyring} arch=$(dpkg --print-architecture)] https://nginx.org/packages/${OS_ID} ${OS_CODENAME} nginx"
+        }
 
         if [[ ! -f /etc/apt/sources.list.d/nginx.list ]]; then
-            run_silent "Adicionando repositório oficial do Nginx" \
-                bash -c "curl -fsSL https://nginx.org/keys/nginx_signing.key \
-                    | sudo gpg --dearmor -o /usr/share/keyrings/nginx-archive-keyring.gpg && \
-                    echo \"deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg arch=${arch}] \
-                    http://nginx.org/packages/${OS_ID} ${OS_CODENAME} nginx\" \
-                    | sudo tee /etc/apt/sources.list.d/nginx.list && \
-                    sudo apt-get update -y"
+            run_silent "Adicionando repositório oficial do Nginx" add_nginx_repo
         fi
-
-        run_silent "Instalando Nginx" sudo apt-get install -y nginx
-    else
-        pkg_install "Instalando Nginx" nginx
     fi
-    sudo systemctl enable nginx 2>/dev/null || true
+
+    pkg_install "Instalando Nginx" nginx
+    sudo systemctl enable nginx 2>/dev/null || log_warning "O Nginx não foi habilitado para subir com o sistema."
     log_success "Nginx instalado: $(nginx -v 2>&1)"
 }
 
@@ -514,8 +524,8 @@ _install_apache() {
         return 0
     fi
 
-    run_silent "Instalando Apache" sudo apt-get install -y apache2
-    sudo systemctl enable apache2 2>/dev/null || true
+    pkg_install "Instalando Apache" apache2
+    sudo systemctl enable apache2 2>/dev/null || log_warning "O Apache não foi habilitado para subir com o sistema."
     log_success "Apache instalado."
 }
 
@@ -524,30 +534,17 @@ install_docker() {
 
     if ! command -v docker &>/dev/null; then
         if [[ "$PKG_MANAGER" == "apt-get" ]]; then
-            run_silent "Instalando dependências do Docker" \
-                sudo apt-get install -y ca-certificates curl
+            add_docker_repo() {
+                sudo install -m 0755 -d /etc/apt/keyrings
+                sudo curl -fsSL "https://download.docker.com/linux/${OS_ID}/gpg" -o /etc/apt/keyrings/docker.asc
+                sudo chmod a+r /etc/apt/keyrings/docker.asc
+                add_apt_repo docker "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${OS_ID} ${OS_CODENAME} stable"
+            }
 
-            run_silent "Adicionando chave GPG do Docker" \
-                bash -c "
-                    sudo install -m 0755 -d /etc/apt/keyrings
-                    sudo curl -fsSL https://download.docker.com/linux/${OS_ID}/gpg \
-                        -o /etc/apt/keyrings/docker.asc
-                    sudo chmod a+r /etc/apt/keyrings/docker.asc
-                "
-
-            run_silent "Adicionando repositório do Docker" \
-                bash -c "
-                    echo \"deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
-                    https://download.docker.com/linux/${OS_ID} \
-                    ${OS_CODENAME} stable\" \
-                    | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-                    sudo apt-get update -y
-                "
-
-            run_silent "Instalando Docker Engine + Compose plugin" \
-                sudo apt-get install -y \
-                    docker-ce docker-ce-cli containerd.io \
-                    docker-buildx-plugin docker-compose-plugin
+            pkg_install "Instalando dependências do Docker" ca-certificates curl
+            run_silent "Adicionando repositório do Docker" add_docker_repo
+            pkg_install "Instalando Docker Engine + Compose plugin" \
+                docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
         else
             pkg_install "Instalando Docker" docker docker-compose
         fi
