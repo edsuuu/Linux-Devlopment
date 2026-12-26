@@ -239,3 +239,19 @@ O PHP no 26.04 tinha duas causas, uma atrás da outra:
 Opções: (a) usar o repositório novo só no 26.04; (b) usar em todo Ubuntu. Escolha: (b), porque o PPA também não recebe mais correção no 22.04 e no 24.04, e o script fica com um caminho só. O repositório tem o 8.3, o 8.4 e o 8.5 para as cinco distribuições; o CI instala só o 8.4.
 
 A lista de extensões do PHP na página de deploy não cabia sem quebrar e virou dois códigos. Com `<wbr>` depois do espaço, o Firefox e o WebKit não quebravam.
+
+## 16. Pendências do MinIO, do Node e do ZSH
+
+Runs de referência, no commit `84cce0b`, todos os jobs verdes: `scripts.yml` [51971347253](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51971347253) e `site.yml` [51971347228](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51971347228).
+
+| Defeito | Correção | Prova |
+|---|---|---|
+| ZSH que só instala na segunda tentativa deixava o terminal sem Node e sem Laravel | As linhas do NVM e do Composer saíram dos módulos para `add_shell_paths`, chamada também depois das retentativas | `dev.sh zsh-retry`, que faz o primeiro download do Oh My Zsh falhar: três conferências falham no [run 51971102696](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51971102696), sem a correção, e passam no run de referência |
+| Menus ofereciam Node sem suporte, e o da máquina local não tinha o 26 | 26, 24 e 22 nos dois, com "manter a versão atual" para quem já tem Node | `dev.sh full` mantém o 20, que saiu do menu; `dev.sh no-zsh` instala o 26; `deploy.sh` repete a instalação sem tocar no Node |
+
+- **Retentar `node` e `php`**, como a pendência sugeria, baixaria tudo de novo para gravar duas linhas. A função não baixa nada e não repete linha que já existe.
+- **Criar o `~/.zshrc` antes** não resolve: o instalador do Oh My Zsh guarda o arquivo que encontra com outro nome e cria um novo.
+- **O 24 continua recomendado** e já marcado no servidor. O 26 virou LTS em 10/2026.
+- **MinIO sem mudança no compose** (C2). Nenhum registro oficial publica a versão aberta, e a imagem oficial que resta, o AIStor, exige licença por pessoa. O detalhe está em [pendencias.md](pendencias.md).
+
+Fontes: `nodejs.org/dist/index.json` e `Release/schedule.json` do projeto nodejs; API de registro do Docker Hub, do quay.io e do ECR público; README do `minio/minio`; página de instalação em container do AIStor em `docs.min.io`.

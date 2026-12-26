@@ -327,6 +327,30 @@ install_zsh() {
     log_success "ZSH + Oh My Zsh configurados."
 }
 
+# Chamada também depois das retentativas: o ~/.zshrc só nasce quando o módulo do ZSH
+# passa, e isso pode acontecer depois de o Node e o Laravel já estarem instalados.
+add_shell_paths() {
+    # shellcheck disable=SC2016 # quem expande é o shell da pessoa, ao ler o arquivo
+    local nvm_snippet='
+        export NVM_DIR="$HOME/.nvm"
+        [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+        [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"'
+
+    local composer_bin
+    composer_bin="$(composer global config bin-dir --absolute 2>/dev/null)" || composer_bin="$HOME/.composer/vendor/bin"
+
+    for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+        [[ -f "$rc" ]] || continue
+
+        if [[ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]] && ! grep -q 'NVM_DIR' "$rc"; then
+            echo "$nvm_snippet" >> "$rc"
+        fi
+        if [[ -x "$composer_bin/laravel" ]] && ! grep -q "composer/vendor/bin" "$rc"; then
+            echo "export PATH=\"\$PATH:${composer_bin}\"" >> "$rc"
+        fi
+    done
+}
+
 install_node() {
     local version="${NODE_VERSION:-24}"
     log_info "Configurando NVM + Node.js ${version}..."
@@ -343,15 +367,7 @@ install_node() {
         log_warning "NVM já instalado em: $nvm_dir"
     fi
 
-    # shellcheck disable=SC2016 # quem expande é o shell da pessoa, ao ler o arquivo
-    local nvm_snippet='
-        export NVM_DIR="$HOME/.nvm"
-        [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-        [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"'
-
-    for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
-        [[ -f "$rc" ]] && ! grep -q 'NVM_DIR' "$rc" && echo "$nvm_snippet" >> "$rc"
-    done
+    add_shell_paths
 
     export NVM_DIR="$nvm_dir"
 
@@ -449,15 +465,9 @@ install_php() {
 
         run_silent "Instalando Laravel Installer" \
             composer global require laravel/installer --no-interaction
-
-        local composer_bin; composer_bin=$(composer global config bin-dir --absolute 2>/dev/null || echo "$HOME/.composer/vendor/bin")
-        local path_snippet="export PATH=\"\$PATH:${composer_bin}\""
-        for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
-            [[ -f "$rc" ]] && ! grep -q "composer/vendor/bin" "$rc" && echo "$path_snippet" >> "$rc"
-        done
-
-        export PATH="$PATH:${composer_bin}"
     fi
+
+    add_shell_paths
 
     log_success "PHP ${version}, Composer e Laravel Installer prontos"
 }
@@ -756,20 +766,21 @@ else
 fi
 export PHP_VERSION
 
-select_arrow "Qual versão do Node.js instalar?" \
-    "Node 25  (sem suporte desde 06/2026)" \
-    "Node 24  (LTS até 04/2028 - recomendado)" \
-    "Node 23  (sem suporte desde 06/2025)" \
-    "Node 22  (LTS até 04/2027)" \
-    "Node 20  (sem suporte desde 04/2026)"
+NODE_OPTIONS=(
+    "Node 26  (LTS até 04/2029)"
+    "Node 24  (LTS até 04/2028 - recomendado)"
+    "Node 22  (LTS até 04/2027)"
+)
+NODE_VERSIONS=("26" "24" "22")
 
-case $ARROW_REPLY in
-    0) NODE_VERSION="25" ;;
-    1) NODE_VERSION="24" ;;
-    2) NODE_VERSION="23" ;;
-    3) NODE_VERSION="22" ;;
-    4) NODE_VERSION="20" ;;
-esac
+CURRENT_NODE_VERSION="$(cat "${NVM_DIR:-$HOME/.nvm}/alias/default" 2>/dev/null || true)"
+if [[ -n "$CURRENT_NODE_VERSION" ]]; then
+    NODE_OPTIONS=("Manter versão atual ($CURRENT_NODE_VERSION)" "${NODE_OPTIONS[@]}")
+    NODE_VERSIONS=("$CURRENT_NODE_VERSION" "${NODE_VERSIONS[@]}")
+fi
+
+select_arrow "Qual versão do Node.js instalar?" "${NODE_OPTIONS[@]}"
+NODE_VERSION="${NODE_VERSIONS[$ARROW_REPLY]}"
 export NODE_VERSION
 
 FAILED_MODULES=()
@@ -810,6 +821,7 @@ if [[ ${#FAILED_MODULES[@]} -gt 0 ]]; then
             log_success "Módulo '${mod_name}' concluído na segunda tentativa."
         fi
     done
+    add_shell_paths
 fi
 
 kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
