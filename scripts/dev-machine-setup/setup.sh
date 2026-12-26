@@ -316,9 +316,11 @@ install_zsh() {
             -e 's/^ZSH_THEME="robbyrussell"$/ZSH_THEME="duellj"/' \
             -e "s/^plugins=(git)\$/$plugins/" "$HOME/.zshrc"
 
-        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc" || ! grep -qxF "$plugins" "$HOME/.zshrc"; then
-            log_warning "O ~/.zshrc já estava personalizado: tema e plugins ficaram como estavam."
-            log_warning "Os plugins zsh-autosuggestions e zsh-syntax-highlighting só ligam se estiverem na sua lista plugins=(...)."
+        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc"; then
+            log_warning "O tema do ~/.zshrc ficou como estava."
+        fi
+        if ! grep -qxF "$plugins" "$HOME/.zshrc"; then
+            log_warning "Os plugins do ~/.zshrc ficaram como estavam. Para ligar os dois, ponha zsh-autosuggestions e zsh-syntax-highlighting no fim da sua lista plugins=(...), nessa ordem."
         fi
     fi
 
