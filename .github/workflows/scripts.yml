@@ -38,7 +38,6 @@ jobs:
   dev-setup:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    continue-on-error: ${{ matrix.image == 'debian:12' }}
     strategy:
       fail-fast: false
       matrix:
