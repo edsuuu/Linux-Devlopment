@@ -282,8 +282,12 @@ install_zsh() {
     fi
 
     if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-        run_silent "Instalando Oh My Zsh" \
-            bash -c 'RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"'
+        install_oh_my_zsh() {
+            local installer
+            installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+            RUNZSH=no CHSH=no sh -c "$installer"
+        }
+        run_silent "Instalando Oh My Zsh" install_oh_my_zsh
     else
         log_warning "Oh My Zsh já instalado."
     fi
@@ -316,13 +320,17 @@ install_node() {
 
     local nvm_dir="${NVM_DIR:-$HOME/.nvm}"
 
-    if [[ ! -d "$nvm_dir" ]]; then
-        run_silent "Instalando NVM" \
-            bash -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/HEAD/install.sh | bash'
+    install_nvm() {
+        curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+    }
+
+    if [[ ! -s "$nvm_dir/nvm.sh" ]]; then
+        run_silent "Instalando NVM" install_nvm
     else
         log_warning "NVM já instalado em: $nvm_dir"
     fi
 
+    # shellcheck disable=SC2016 # quem expande é o shell da pessoa, ao ler o arquivo
     local nvm_snippet='
         export NVM_DIR="$HOME/.nvm"
         [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
@@ -333,22 +341,21 @@ install_node() {
     done
 
     export NVM_DIR="$nvm_dir"
-    set +u
-    [[ -s "$NVM_DIR/nvm.sh" ]] && source "$NVM_DIR/nvm.sh"
-    set -u
 
-    if command -v nvm &>/dev/null; then
-        if nvm ls "$version" &>/dev/null; then
-            log_info "Node.js ${version} já está instalado. Definindo como padrão..."
-            bash -c "export NVM_DIR=\"$nvm_dir\" && source \"$NVM_DIR/nvm.sh\" && nvm alias default ${version} && nvm use ${version}" >/dev/null
-        else
-            run_silent "Instalando Node.js ${version}" \
-                bash -c "export NVM_DIR=\"$nvm_dir\" && source \"$NVM_DIR/nvm.sh\" && nvm install ${version} && nvm alias default ${version}"
-            log_success "Node.js ${version} instalado e definido como padrão."
-        fi
+    # O nvm.sh não foi feito para rodar com set -eu, por isso o subshell.
+    nvm_run() (
+        set +euo pipefail
+        # shellcheck disable=SC1091 # só existe depois da instalação do NVM
+        source "$NVM_DIR/nvm.sh" --no-use
+        nvm "$@"
+    )
+
+    if nvm_run ls "$version" &>/dev/null; then
+        log_info "Node.js ${version} já está instalado."
     else
-        log_warning "NVM não disponível na sessão. Execute: nvm install ${version}"
+        run_silent "Instalando Node.js ${version}" nvm_run install "$version"
     fi
+    run_silent "Definindo Node.js ${version} como padrão" nvm_run alias default "$version"
 
     log_success "NVM + Node.js ${version} prontos."
 }
