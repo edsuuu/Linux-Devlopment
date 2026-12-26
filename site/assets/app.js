@@ -34,6 +34,16 @@ function setupTheme() {
     sync();
 }
 
+// Marca onde o comando pode quebrar: depois de espaço ou de barra. Sozinho, o navegador parte "-fsSL" no hífen.
+function splitWords(code) {
+    const parts = code.textContent.split(/(?<=\s|\w\/)/).flatMap(part => {
+        const word = document.createElement('span');
+        word.textContent = part;
+        return [word, document.createElement('wbr')];
+    });
+    code.replaceChildren(...parts);
+}
+
 function setupCodeBlocks() {
     const status = document.createElement('p');
     status.className = 'sr-only';
@@ -62,7 +72,10 @@ function setupCodeBlocks() {
         });
 
         block.prepend(button);
-        block.classList.toggle('one-line', !code.textContent.includes('\n'));
+        if (!code.textContent.includes('\n')) {
+            block.classList.add('one-line');
+            splitWords(code);
+        }
 
         new ResizeObserver(() => {
             pre.tabIndex = pre.scrollWidth > pre.clientWidth ? 0 : -1;

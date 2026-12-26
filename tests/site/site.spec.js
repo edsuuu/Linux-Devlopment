@@ -109,6 +109,10 @@ for (const name of PAGES) {
                     });
                 }));
                 found.forEach(place => broken.add(`${width} px: ${place}`));
+                const cut = await page.locator('.cb.one-line pre').evaluateAll(blocks => blocks
+                    .filter(pre => pre.scrollWidth > pre.clientWidth)
+                    .map(pre => pre.textContent));
+                cut.forEach(command => broken.add(`${width} px, cortado: ${command}`));
             }
             expect([...broken]).toEqual([]);
         });

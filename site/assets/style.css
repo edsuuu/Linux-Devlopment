@@ -654,8 +654,11 @@ main:focus {
 
     .cb.one-line pre {
         line-break: auto;
-        overflow-wrap: anywhere;
         text-wrap: wrap;
+    }
+
+    .cb.one-line span {
+        white-space: pre;
     }
 }
 
