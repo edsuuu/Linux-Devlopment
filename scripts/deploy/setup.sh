@@ -198,6 +198,32 @@ if [ -n "$DOMAIN" ]; then
             if [ -n "$FPM_ATIVO" ]; then
                 log_warn "o CLI e $PHP_SHORT mas o php-fpm no ar e $(basename "$FPM_ATIVO" | sed 's/^php//; s/-fpm.sock$//') — usando $FPM_ATIVO no nginx"
                 FPM_SOCKET="$FPM_ATIVO"
+# Os valores entram em caminho, na config do nginx e no script de deploy gerado.
+PROJECT_PATTERN='^[A-Za-z0-9][A-Za-z0-9._-]*$'
+REPOSITORY_PATTERN='^[A-Za-z0-9/][A-Za-z0-9._~:/@%+=-]*$'
+BRANCH_PATTERN='^[[:alnum:]_][[:alnum:]._/@#+=-]*$'
+DOMAIN_PATTERN='^[A-Za-z0-9.*_-]+( +[A-Za-z0-9.*_-]+)*$'
+
+if ! [[ "$PROJECT" =~ $PROJECT_PATTERN ]]; then
+    log_error "nome de projeto invalido: '$PROJECT' — use letras, numeros, ponto, hifen e sublinhado, comecando por letra ou numero"
+    exit 1
+fi
+
+if ! [[ "$REPOSITORY" =~ $REPOSITORY_PATTERN ]]; then
+    log_error "URL de repositorio invalida: '$REPOSITORY' — exemplo: git@github.com:usuario/projeto.git"
+    exit 1
+fi
+
+if ! [[ "$BRANCH" =~ $BRANCH_PATTERN ]]; then
+    log_error "nome de branch invalido: '$BRANCH'"
+    exit 1
+fi
+
+if [ -n "$DOMAIN" ] && ! [[ "$DOMAIN" =~ $DOMAIN_PATTERN ]]; then
+    log_error "dominio invalido: '$DOMAIN' — so o nome, sem http:// nem barra; mais de um, separe por espaco"
+    exit 1
+fi
+
             else
                 log_warn "nenhum socket php-fpm em /run/php — o site vai dar 502 ate voce subir o php-fpm e revisar o fastcgi_pass em $NGINX_CONF"
             fi
