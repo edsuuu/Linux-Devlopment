@@ -130,17 +130,16 @@ select_arrow 0 "O que voce quer fazer?" \
 MODE="$ARROW_REPLY"
 
 if [ "$MODE" -eq 0 ]; then
-    select_arrow 1 "Qual versao do Node.js?" \
-        "Node 26  (LTS ate 04/2029)" \
-        "Node 24  (LTS ate 04/2028)" \
-        "Node 22  (LTS ate 04/2027)" \
-        "Node 20  (sem suporte desde 04/2026)"
-    case "$ARROW_REPLY" in
-        0) NODE_VERSION="26" ;;
-        1) NODE_VERSION="24" ;;
-        2) NODE_VERSION="22" ;;
-        3) NODE_VERSION="20" ;;
-    esac
+    NODE_OPTIONS=("Node 26  (LTS ate 04/2029)" "Node 24  (LTS ate 04/2028)" "Node 22  (LTS ate 04/2027)")
+    NODE_VERSIONS=("26" "24" "22")
+    NODE_SELECTED=1
+    if [ -x /usr/bin/npm ]; then
+        NODE_OPTIONS=("Manter a versao atual  ($(/usr/bin/node -v))" "${NODE_OPTIONS[@]}")
+        NODE_VERSIONS=("" "${NODE_VERSIONS[@]}")
+        NODE_SELECTED=0
+    fi
+    select_arrow "$NODE_SELECTED" "Qual versao do Node.js?" "${NODE_OPTIONS[@]}"
+    NODE_VERSION="${NODE_VERSIONS[$ARROW_REPLY]}"
 
     # A senha do sudo e pedida aqui: dentro do spinner o pedido fica escondido.
     $SUDO true
@@ -168,8 +167,10 @@ if [ "$MODE" -eq 0 ]; then
         spin "instalando Composer" install_composer
     fi
 
-    spin "adicionando repositorio do Node $NODE_VERSION (nodesource)" add_node_repo
-    spin "instalando Node" apt_get install -y -qq nodejs
+    if [ -n "$NODE_VERSION" ]; then
+        spin "adicionando repositorio do Node $NODE_VERSION (nodesource)" add_node_repo
+        spin "instalando Node" apt_get install -y -qq nodejs
+    fi
 
     if command -v nginx > /dev/null; then
         log_info "nginx ja instalado: $(nginx -v 2>&1) — pulando"

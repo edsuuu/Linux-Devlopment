@@ -766,20 +766,21 @@ else
 fi
 export PHP_VERSION
 
-select_arrow "Qual versão do Node.js instalar?" \
-    "Node 25  (sem suporte desde 06/2026)" \
-    "Node 24  (LTS até 04/2028 - recomendado)" \
-    "Node 23  (sem suporte desde 06/2025)" \
-    "Node 22  (LTS até 04/2027)" \
-    "Node 20  (sem suporte desde 04/2026)"
+NODE_OPTIONS=(
+    "Node 26  (LTS até 04/2029)"
+    "Node 24  (LTS até 04/2028 - recomendado)"
+    "Node 22  (LTS até 04/2027)"
+)
+NODE_VERSIONS=("26" "24" "22")
 
-case $ARROW_REPLY in
-    0) NODE_VERSION="25" ;;
-    1) NODE_VERSION="24" ;;
-    2) NODE_VERSION="23" ;;
-    3) NODE_VERSION="22" ;;
-    4) NODE_VERSION="20" ;;
-esac
+CURRENT_NODE_VERSION="$(cat "${NVM_DIR:-$HOME/.nvm}/alias/default" 2>/dev/null || true)"
+if [[ -n "$CURRENT_NODE_VERSION" ]]; then
+    NODE_OPTIONS=("Manter versão atual ($CURRENT_NODE_VERSION)" "${NODE_OPTIONS[@]}")
+    NODE_VERSIONS=("$CURRENT_NODE_VERSION" "${NODE_VERSIONS[@]}")
+fi
+
+select_arrow "Qual versão do Node.js instalar?" "${NODE_OPTIONS[@]}"
+NODE_VERSION="${NODE_VERSIONS[$ARROW_REPLY]}"
 export NODE_VERSION
 
 FAILED_MODULES=()

@@ -60,7 +60,7 @@ check_machine() {
     check "PHP 8.4" bash -c 'php -v | grep "^PHP 8\.4"'
     check "Composer" composer --version
     check "Laravel Installer no terminal" zsh -ic 'laravel --version'
-    check "Node 24 no terminal" zsh -ic 'node -v | grep "^v24\."'
+    check "Node $1 no terminal" zsh -ic "node -v | grep '^v$1\.'"
     check "Nginx" sudo nginx -v
     check "Apache não veio junto com o PHP" bash -c '! dpkg -s apache2'
     check "ZSH é o shell padrão" bash -c 'getent passwd dev | grep "/zsh$"'
@@ -83,15 +83,17 @@ if [ "$SCENARIO" = "no-zsh" ]; then
         '› Sim=>\x1b[B' '› Não=>\r'
         '› Nginx=>\x1b[B' '› Apache=>\x1b[B' '› Nenhum=>\r'
         '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\x1b[B' '› PHP 8.3=>\x1b[B' '› Pular=>\r'
-        '› Node 25=>\x1b[B' '› Node 24=>\r'
+        '› Node 26=>\r'
     )
 
     echo "== ZSH não, sem servidor web, sem PHP"
     run_setup 0 no-zsh "${MENU_STEPS[@]}" 'E-mail: =>\r'
     check_clean_transcript
     check "ZSH não foi instalado" bash -c '! command -v zsh'
+    check "Node 26 no terminal" bash -ic 'node -v | grep "^v26\."'
     check_docker
 
+    MENU_STEPS[-1]='› Manter versão atual (26)=>\r'
     echo "== um passo que falha não vira sucesso"
     rm ~/database/docker-compose.yml
     COMPOSE_URL="file:///nao-existe.yml" run_setup 1 broken "${MENU_STEPS[@]}" 'E-mail: =>\r'
@@ -129,7 +131,7 @@ EOF
         '› Sim=>\r' \
         '› Nginx=>\x1b[B' '› Apache=>\x1b[B' '› Nenhum=>\r' \
         '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\r' \
-        '› Node 25=>\x1b[B' '› Node 24=>\r' \
+        '› Node 26=>\x1b[B' '› Node 24=>\r' \
         'E-mail: =>\r' \
         'Entrando no ZSH=>exit 0\r'
     check "o ZSH passa na segunda tentativa" grep -q "Módulo 'zsh' concluído na segunda tentativa" "$TRANSCRIPT"
@@ -149,11 +151,11 @@ run_setup 0 full-1 \
     '› Sim=>\r' \
     '› Nginx=>\r' \
     '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\r' \
-    '› Node 25=>\x1b[B' '› Node 24=>\r' \
+    '› Node 26=>\x1b[B' '› Node 24=>\r' \
     'E-mail: =>ci@example.test\r' \
     'Entrando no ZSH=>exit 0\r'
 check_clean_transcript
-check_machine
+check_machine 24
 check "tema e plugins do script no .zshrc" test 2 -eq \
     "$(grep -cxE 'ZSH_THEME="duellj"|plugins=\(git zsh-autosuggestions zsh-syntax-highlighting\)' ~/.zshrc)"
 check_notices 0 0
@@ -165,18 +167,20 @@ ln -s ~/zshrc-pessoal ~/.zshrc
 BEFORE="$(fingerprint)"
 sudo install -d -g www-data /var/www/projects/demo
 ln -sfn /etc/nginx/sites-available ~/configs
+# Versão que saiu do menu: quem já a usa pode ficar nela.
+zsh -ic 'nvm install 20 && nvm alias default 20' > /dev/null 2>&1
 
 REPEAT_STEPS=(
     '› Sim=>\r'
     '› Nginx=>\r'
     '› Manter versão atual=>\r'
-    '› Node 25=>\x1b[B' '› Node 24=>\r'
+    '› Manter versão atual (20)=>\r'
 )
 
 echo "== segunda execução"
 run_setup 0 full-2 "${REPEAT_STEPS[@]}" 'Entrando no ZSH=>exit 0\r'
 check_clean_transcript
-check_machine
+check_machine 20
 check "segunda execução não muda os arquivos de configuração" test "$BEFORE" = "$(fingerprint)"
 check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
 check "o .zshrc continua sendo um link" test -L ~/.zshrc

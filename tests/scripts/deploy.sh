@@ -20,6 +20,7 @@ if [ "$NODE_VERSION" = "26" ]; then
     NODE_STEPS=('› Node 24=>\x1b[A' '› Node 26=>\r')
 fi
 FULL_STEPS=('› Instalacao completa=>\r' "${NODE_STEPS[@]}")
+REPEAT_STEPS=('› Instalacao completa=>\r' '› Manter a versao atual=>\r')
 PROJECT_STEPS=('› Instalacao completa=>\x1b[B' '› Apenas o projeto=>\r')
 
 check() {
@@ -157,7 +158,7 @@ if [ "$SCENARIO" = "existing" ]; then
     check "o script avisa do Apache" grep -q 'Apache ja estava nesta maquina' "$TRANSCRIPT"
 
     echo "== de novo, com tudo já instalado"
-    run_setup 1 existing-repeat demo "$HOME/demo.git" '' demo.test "${FULL_STEPS[@]}"
+    run_setup 1 existing-repeat demo "$HOME/demo.git" '' demo.test "${REPEAT_STEPS[@]}"
     check "diz que o projeto já existe" grep -q "projeto 'demo' ja existe" "$TRANSCRIPT"
     check "Apache continua no ar" systemctl is-active apache2
 
@@ -217,8 +218,9 @@ check_site
 
 echo "== instalação completa de novo, com o mesmo nome"
 FILES_BEFORE="$(sha256sum /etc/nginx/sites-available/demo "$HOME/scripts/deploy-demo.sh")"
-run_setup 1 repeat demo "$HOME/demo.git" '' demo.test "${FULL_STEPS[@]}"
+run_setup 1 repeat demo "$HOME/demo.git" '' demo.test "${REPEAT_STEPS[@]}"
 check "diz que o projeto já existe" grep -q "projeto 'demo' ja existe" "$TRANSCRIPT"
+check "manter a versão não mexe no Node" bash -c '! grep "instalando Node" "$1"' _ "$TRANSCRIPT"
 check "config do Nginx e script de deploy não mudaram" \
     test "$FILES_BEFORE" = "$(sha256sum /etc/nginx/sites-available/demo "$HOME/scripts/deploy-demo.sh")"
 check_machine
