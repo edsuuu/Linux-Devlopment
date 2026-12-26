@@ -131,6 +131,7 @@ ok "importar e exportar no Postgres"
 
 docker run -d --name shell ubuntu:24.04 sleep infinity > /dev/null
 docker exec shell bash -c 'apt-get update && apt-get install -y zsh git curl' > /dev/null 2>&1
+docker exec shell bash -c 'echo "retry = 5" > ~/.curlrc'
 block zsh 'ohmyzsh/master' | docker exec -i shell bash > /dev/null
 block zsh 'zsh-users/zsh-autosuggestions' | docker exec -i shell zsh
 block zsh "s/^plugins=" | sed '/exec zsh/d' | docker exec -i shell bash -e
