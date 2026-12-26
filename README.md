@@ -41,7 +41,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/main
 
 Rodam no GitHub Actions, em dois workflows. Cada um dispara sozinho quando um arquivo dele muda; as transcrições e as fotos das telas ficam como artefato do run.
 
-- **`scripts.yml`**: shellcheck e os scripts de verdade em containers limpos com systemd. O de máquina local roda duas vezes seguidas em Ubuntu 24.04, Ubuntu 22.04 e Debian 12. O de servidor roda em Ubuntu 24.04 e faz deploys de um Laravel novo.
+- **`scripts.yml`**: shellcheck e os scripts de verdade em containers limpos com systemd. O de máquina local roda duas vezes seguidas em Ubuntu 26.04, 24.04 e 22.04 e em Debian 13 e 12. O de servidor roda em Ubuntu 24.04 e faz deploys de um Laravel novo.
 - **`site.yml`**: build do Pages, comandos dos guias e a página em Chromium, Firefox e WebKit, de 320 a 1920 px, nos dois temas.
 
 Para rodar os dois à mão, use o botão "Run workflow" na aba Actions ou o [GitHub CLI](https://cli.github.com):

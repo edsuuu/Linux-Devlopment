@@ -11,7 +11,8 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **D2, lista de repositório** (PHP, Nginx, Docker) sai de `/etc/apt/sources.list.d` se o `apt-get update` falhar logo depois de ela entrar, para não travar os próximos passos.
 - **D3, apt sem perguntas.** Num pacote atualizado, arquivo de configuração alterado à mão é mantido.
 - **D4, ZSH.** Quem respondeu "Não" e não tem zsh termina no shell de sempre, com uma mensagem e código 0.
-- **ZSH, tema e plugins.** Só os valores que o Oh My Zsh grava ao instalar (`robbyrussell` e `plugins=(git)`) viram `duellj` e os dois plugins. Antes toda execução reescrevia as duas linhas, apagava a escolha da pessoa e, com `plugins` em várias linhas, deixava o `~/.zshrc` com erro de sintaxe. Quem já tinha outra lista recebe um aviso e liga os plugins à mão.
+- **ZSH, tema e plugins.** Só os valores que o Oh My Zsh grava ao instalar (`robbyrussell` e `plugins=(git)`) viram `duellj` e os dois plugins. Antes toda execução reescrevia as duas linhas, apagava a escolha da pessoa e, com `plugins` em várias linhas, deixava o `~/.zshrc` com erro de sintaxe. O que a pessoa já tinha mudado fica, com um aviso para o tema e outro para os plugins, que diz como ligar os dois à mão.
+- **PHP no Ubuntu vem de `packages.sury.org`**, o mesmo repositório que o script já usava no Debian e do mesmo autor. O PPA `ondrej/php` está congelado e vazio no Ubuntu 26.04. Numa máquina que já tem o PPA, a troca só acontece quando a pessoa escolhe uma versão no menu; "Manter versão atual" não mexe no repositório.
 - **D5, Ctrl+C sai do script** (código 130). Antes só pulava o passo atual. Um `apt-get` que já estava rodando termina sozinho em segundo plano.
 - **D6, `~/configs`** aponta para `/etc/nginx/sites-available` se a pasta existe, senão para `/etc/nginx/conf.d`. O link quebrado de uma execução antiga é refeito.
 - **D8, `/var/www/projects`.** Só a própria pasta tem o dono ajustado. O que está dentro não muda mais.
@@ -57,6 +58,7 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 ### Script de máquina local
 
 - **`dnf`, `pacman` e `zypper`** são detectados, mas o script só funciona com `apt`: os nomes dos pacotes e os repositórios são de Debian e Ubuntu. Tirar a detecção ou completar o suporte. A página e o README já dizem que precisa de `apt`.
+- **ZSH que só instala na segunda tentativa** fica sem Node e sem Laravel no terminal: o `~/.zshrc` nasce depois de os módulos `node` e `php` já terem gravado as linhas deles. Rodar o script outra vez conserta. Visto no CI, num 503 do GitHub ([run 51884630799](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51884630799)). Sugestão: repetir `node` e `php` quando o `zsh` passar na retentativa.
 - **Nginx e PHP-FPM com usuários diferentes.** O Nginx do nginx.org roda como `nginx`, e o socket do php-fpm é do `www-data`. Um site PHP nessa máquina responde 502 até o `nginx` entrar no grupo `www-data` ou o `user` do `nginx.conf` mudar. Visto só por leitura.
 
 ### Scripts de servidor

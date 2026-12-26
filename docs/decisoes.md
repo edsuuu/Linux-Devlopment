@@ -219,3 +219,23 @@ Runs de referência, todos os jobs verdes: `scripts.yml` [51880679219](https://g
 A quebra normal do CSS não bastou na última linha: o Chromium partia `curl -` / `fsSL` e `ins` / `tall.sh` ([run 51880679213](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51880679213)). Por isso o `app.js` marca os pontos de quebra com `<wbr>`. O texto copiado não muda.
 
 O guia do ZSH tinha o mesmo `sed` nos plugins e ganhou a mesma trava. O do tema ficou: ali a pessoa escolhe o tema de propósito.
+
+## 15. Revisão final
+
+Runs de referência, no commit `f9cceae`, o último de código, todos os jobs verdes: `scripts.yml` [51885137083](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51885137083) e `site.yml` [51885138421](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51885138421).
+
+| Defeito | Correção | Prova |
+|---|---|---|
+| Um aviso só para tema e plugins do `~/.zshrc`, errado quando só um dos dois tinha sido preservado | Um aviso para cada um | `dev.sh full`: nenhum preservado, os dois, só o tema e só os plugins |
+| O CI não rodava Ubuntu 26.04 nem Debian 13 | Os dois entraram na matriz, nos dois roteiros | jobs `dev-setup` |
+| PHP não instalava no Ubuntu 26.04 | Repositório `packages.sury.org`, o mesmo do Debian | `dev.sh full` nas três versões do Ubuntu |
+| Código curto dentro de `dd` partia no meio em tela larga | A regra de `p` e `li` vale para `dd` de 768 px para cima | `site.spec.js`, de 768 a 1920 px de 32 em 32, nos três navegadores |
+
+O PHP no 26.04 tinha duas causas, uma atrás da outra:
+
+- O `apt` recusava a chave antiga do PPA: `untrusted public key algorithm: rsa1024` ([run 51883145177](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51883145177)).
+- Com a chave atual, `E: Unable to locate package php8.4-cli` ([run 51883726132](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51883726132)). A lista de pacotes do PPA para o 26.04 está vazia, e a descrição dele no Launchpad diz que está congelado e que os pacotes saem agora em `packages.sury.org/php`.
+
+Opções: (a) usar o repositório novo só no 26.04; (b) usar em todo Ubuntu. Escolha: (b), porque o PPA também não recebe mais correção no 22.04 e no 24.04, e o script fica com um caminho só. O repositório tem o 8.3, o 8.4 e o 8.5 para as cinco distribuições; o CI instala só o 8.4.
+
+A lista de extensões do PHP na página de deploy não cabia sem quebrar e virou dois códigos. Com `<wbr>` depois do espaço, o Firefox e o WebKit não quebravam.

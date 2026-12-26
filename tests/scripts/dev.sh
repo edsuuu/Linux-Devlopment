@@ -69,6 +69,11 @@ check_machine() {
     check_docker
 }
 
+check_notices() {
+    check "avisos sobre o tema: $1" test "$(grep -c 'O tema do ~/.zshrc ficou como estava' "$TRANSCRIPT")" -eq "$1"
+    check "avisos sobre os plugins: $2" test "$(grep -c 'Os plugins do ~/.zshrc ficaram como estavam' "$TRANSCRIPT")" -eq "$2"
+}
+
 fingerprint() {
     sha256sum ~/.zshrc ~/.bashrc ~/.ssh/config ~/.ssh/id_ed25519.pub /etc/apt/sources.list.d/*
 }
@@ -119,6 +124,7 @@ check_clean_transcript
 check_machine
 check "tema e plugins do script no .zshrc" test 2 -eq \
     "$(grep -cxE 'ZSH_THEME="duellj"|plugins=\(git zsh-autosuggestions zsh-syntax-highlighting\)' ~/.zshrc)"
+check_notices 0 0
 
 # Estado que a segunda execução tem que respeitar (.zshrc personalizado, que é um link, e dono dos projetos) e consertar (link antigo).
 sed -i -e 's/^ZSH_THEME=.*/ZSH_THEME="agnoster"/' -e 's/^plugins=.*/plugins=(\n  git\n  docker\n)/' ~/.zshrc
@@ -128,21 +134,38 @@ BEFORE="$(fingerprint)"
 sudo install -d -g www-data /var/www/projects/demo
 ln -sfn /etc/nginx/sites-available ~/configs
 
+REPEAT_STEPS=(
+    '› Sim=>\r'
+    '› Nginx=>\r'
+    '› Manter versão atual=>\r'
+    '› Node 25=>\x1b[B' '› Node 24=>\r'
+)
+
 echo "== segunda execução"
-run_setup 0 full-2 \
-    '› Sim=>\r' \
-    '› Nginx=>\r' \
-    '› Manter versão atual=>\r' \
-    '› Node 25=>\x1b[B' '› Node 24=>\r' \
-    'Entrando no ZSH=>exit 0\r'
+run_setup 0 full-2 "${REPEAT_STEPS[@]}" 'Entrando no ZSH=>exit 0\r'
 check_clean_transcript
 check_machine
 check "segunda execução não muda os arquivos de configuração" test "$BEFORE" = "$(fingerprint)"
 check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
 check "o .zshrc continua sendo um link" test -L ~/.zshrc
 check "o .zshrc não tem erro de sintaxe" zsh -n ~/.zshrc
-check "o script avisa que não mexeu no .zshrc" grep -q 'já estava personalizado' "$TRANSCRIPT"
+check_notices 1 1
 check "segunda execução não muda o dono dos projetos" test "$(stat -c %G /var/www/projects/demo)" = www-data
+
+# O módulo do ZSH já terminou quando o do Node começa: o Ctrl+C poupa o resto da execução.
+echo "== só o tema é da pessoa"
+printf '%s\n' 'ZSH_THEME="agnoster"' 'plugins=(git)' > ~/.zshrc
+run_setup 130 only-theme "${REPEAT_STEPS[@]}" 'Configurando NVM=>\x03'
+check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
+check "plugins do script entram" grep -qxF 'plugins=(git zsh-autosuggestions zsh-syntax-highlighting)' ~/.zshrc
+check_notices 1 0
+
+echo "== só os plugins são da pessoa"
+printf '%s\n' 'ZSH_THEME="robbyrussell"' 'plugins=(git docker)' > ~/.zshrc
+run_setup 130 only-plugins "${REPEAT_STEPS[@]}" 'Configurando NVM=>\x03'
+check "tema do script entra" grep -qxF 'ZSH_THEME="duellj"' ~/.zshrc
+check "plugins da pessoa continuam" grep -qxF 'plugins=(git docker)' ~/.zshrc
+check_notices 0 1
 
 echo "== $FAILURES falha(s)"
 exit $((FAILURES > 0))

@@ -316,9 +316,11 @@ install_zsh() {
             -e 's/^ZSH_THEME="robbyrussell"$/ZSH_THEME="duellj"/' \
             -e "s/^plugins=(git)\$/$plugins/" "$HOME/.zshrc"
 
-        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc" || ! grep -qxF "$plugins" "$HOME/.zshrc"; then
-            log_warning "O ~/.zshrc já estava personalizado: tema e plugins ficaram como estavam."
-            log_warning "Os plugins zsh-autosuggestions e zsh-syntax-highlighting só ligam se estiverem na sua lista plugins=(...)."
+        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc"; then
+            log_warning "O tema do ~/.zshrc ficou como estava."
+        fi
+        if ! grep -qxF "$plugins" "$HOME/.zshrc"; then
+            log_warning "Os plugins do ~/.zshrc ficaram como estavam. Para ligar os dois, ponha zsh-autosuggestions e zsh-syntax-highlighting no fim da sua lista plugins=(...), nessa ordem."
         fi
     fi
 
@@ -385,20 +387,8 @@ install_php() {
         log_info "Configurando PHP ${version}..."
 
         setup_repo() {
-            if [[ "$OS_ID" == "ubuntu" ]]; then
-                log_info "Configurando PPA Ondrej para Ubuntu..."
-                apt_get update >/dev/null
-                apt_get install -y ca-certificates curl gnupg >/dev/null
-
-                local keyring="/usr/share/keyrings/ondrej-php.gpg"
-                sudo rm -f "$keyring"
-                sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4F4EA0AAE5267A6C" \
-                    | sudo gpg --batch --yes --dearmor -o "$keyring" 2>/dev/null || \
-                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
-
-                add_apt_repo php "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main"
-            elif [[ "$OS_ID" == "debian" ]]; then
-                log_info "Configurando Repositório Sury para Debian..."
+            if [[ "$OS_ID" == "ubuntu" || "$OS_ID" == "debian" ]]; then
+                log_info "Configurando repositório Sury..."
                 apt_get update >/dev/null
                 apt_get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
 
