@@ -603,33 +603,38 @@ install_docker() {
     fi
 
     local db_dir="$HOME/database"
-    [[ ! -d "$db_dir" ]] && mkdir -p "$db_dir" && log_info "Pasta ~/database criada."
+    mkdir -p "$db_dir"
 
-    local compose_url="https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/refs/heads/main/docs/docker-compose.yml"
+    local compose_url="${COMPOSE_URL:-https://raw.githubusercontent.com/edsuuu/Linux-Devlopment/refs/heads/main/docs/docker-compose.yml}"
     local compose_dest="$db_dir/docker-compose.yml"
 
     if [[ ! -f "$compose_dest" ]]; then
         run_silent "Baixando docker-compose.yml" \
             curl -fsSL "$compose_url" -o "$compose_dest"
     else
-        log_warning "~/database/docker-compose.yml já existe."
+        log_warning "$compose_dest já existe."
     fi
 
-    if [[ -f "$compose_dest" ]]; then
-        log_info "Subindo containers..."
-        local services
-        services=$(sudo docker compose -f "$compose_dest" config --services 2>/dev/null) || services=""
+    log_info "Subindo containers..."
+    local services output
+    local not_started=()
+    services="$(sudo docker compose -f "$compose_dest" config --services)"
 
-        for service in $services; do
-            local tmp; tmp="$(mktemp)"
-            sudo docker compose -f "$compose_dest" up -d "$service" >"$tmp" 2>&1 \
-                && log_success "Container iniciado: ${service}" \
-                || log_warning "Falha ao subir '${service}'. Verifique: sudo docker compose -f ~/database/docker-compose.yml up -d ${service}"
-            rm -f "$tmp"
-        done
+    for service in $services; do
+        if output="$(sudo docker compose -f "$compose_dest" up -d "$service" 2>&1)"; then
+            log_success "Container iniciado: ${service}"
+        else
+            log_warning "Falha ao subir '${service}'. Verifique: sudo docker compose -f ~/database/docker-compose.yml up -d ${service}"
+            tail -n 1 <<< "$output"
+            not_started+=("$service")
+        fi
+    done
+
+    if [[ ${#not_started[@]} -gt 0 ]]; then
+        log_warning "Docker instalado, mas estes containers não subiram: ${not_started[*]}"
+    else
+        log_success "Docker pronto. Containers em ~/database/"
     fi
-
-    log_success "Docker pronto. Containers em ~/database/"
 }
 
 setup_ssh() {
@@ -651,9 +656,7 @@ setup_ssh() {
             return 0
         fi
 
-        ssh-keygen -t ed25519 -C "$SSH_EMAIL" -N "" -f "$key_file" &>/dev/null
-        eval "$(ssh-agent -s)" > /dev/null 2>&1
-        ssh-add "$key_file" &>/dev/null
+        ssh-keygen -q -t ed25519 -C "$SSH_EMAIL" -N "" -f "$key_file"
         log_success "Chave SSH gerada."
     fi
 
