@@ -96,10 +96,10 @@ MODE="$ARROW_REPLY"
 
 if [ "$MODE" -eq 0 ]; then
     select_arrow 1 "Qual versao do Node.js?" \
-        "Node 26" \
-        "Node 24  (LTS atual)" \
-        "Node 22  (LTS)" \
-        "Node 20  (LTS em manutencao)"
+        "Node 26  (LTS ate 04/2029)" \
+        "Node 24  (LTS ate 04/2028)" \
+        "Node 22  (LTS ate 04/2027)" \
+        "Node 20  (sem suporte desde 04/2026)"
     case "$ARROW_REPLY" in
         0) NODE_VERSION="26" ;;
         1) NODE_VERSION="24" ;;
