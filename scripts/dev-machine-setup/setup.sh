@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2329 # as funções são chamadas pelo nome (run_silent, run_module)
 
 set -euo pipefail
 
@@ -121,8 +122,8 @@ select_arrow() {
             IFS= read -rsn1 -t 0.1 k2 </dev/tty || true
             IFS= read -rsn1 -t 0.1 k3 </dev/tty || true
             case "${k2}${k3}" in
-                '[A') [[ $selected -gt 0 ]] && selected=$((selected - 1)) || true ;;
-                '[B') [[ $selected -lt $((num - 1)) ]] && selected=$((selected + 1)) || true ;;
+                '[A') if [[ $selected -gt 0 ]]; then selected=$((selected - 1)); fi ;;
+                '[B') if [[ $selected -lt $((num - 1)) ]]; then selected=$((selected + 1)); fi ;;
             esac
         elif [[ "$k1" == '' || "$k1" == $'\n' ]]; then
             break
@@ -140,6 +141,7 @@ detect_environment() {
     log_info "Detectando ambiente e distribuição..."
 
     if [[ -f /etc/os-release ]]; then
+        # shellcheck disable=SC1091 # arquivo da máquina onde o script roda
         . /etc/os-release
         OS_ID=$ID
         OS_CODENAME=${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}
@@ -710,7 +712,8 @@ fi
 select_arrow "Instalar ZSH + Oh My Zsh?" \
     "Sim  (recomendado)" \
     "Não"
-[[ $ARROW_REPLY -eq 0 ]] && INSTALL_ZSH=true || INSTALL_ZSH=false
+INSTALL_ZSH=false
+if [[ $ARROW_REPLY -eq 0 ]]; then INSTALL_ZSH=true; fi
 export INSTALL_ZSH
 
 select_arrow "Qual servidor web você deseja instalar?" \
