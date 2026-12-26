@@ -31,6 +31,12 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 
 Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma cópia do modelo. Para receber T1, T2 e T3 precisa ser gerado de novo.
 
+### Página
+
+- **`/scripts/...` sai do Pages.** Hoje `edsuuu.github.io/Linux-Devlopment/scripts/deploy/setup.sh` e o do script de máquina local respondem 200, e com o `_config.yml` novo passam a 404. Nada no repositório aponta para eles: os comandos usam o `raw.githubusercontent.com`. Se alguém guardou esse endereço, basta tirar `scripts` do `exclude`.
+- **Tema duellj e Spaceship** viraram duas opções no guia do ZSH. Antes o guia instalava o Spaceship e ativava o duellj.
+- **Guia do Docker** sobe só MySQL e Mailpit, por causa do MinIO (C2).
+
 ## Para o dono decidir
 
 - **C2, MinIO não sobe para ninguém.** A imagem `minio/minio` saiu do Docker Hub e o projeto parou de publicar binários e imagens da versão aberta. O compose continua com ela, porque a troca é escolha do dono: imagem mantida por terceiros (`pgsty/minio`, `chainguard/minio`, `alpine/minio`), outro servidor S3, ou tirar do compose.
@@ -40,3 +46,4 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 - **Setup que para no meio** não pode ser retomado: a pasta já existe e o nome é recusado. É a regra atual, mantida.
 - **Arquivo criado pelo php-fpm** em `shared/storage` nasce sem escrita para o grupo, então o usuário do deploy pode não conseguir limpar cache ou escrever no mesmo log. Visto só por leitura. Resolver exige mexer no serviço do php-fpm (`UMask=0002`).
 - **`unzip`** não é instalado no servidor. O Composer funciona sem ele, mas avisa que perde a permissão de execução dos arquivos dos pacotes.
+- **HSTS com subdomínios.** O guia do Nginx manda o navegador usar só HTTPS por dois anos, também nos subdomínios. Foi mantido, com aviso na página.

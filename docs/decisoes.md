@@ -127,3 +127,51 @@ Defeitos achados nesta etapa, por leitura, e corrigidos:
 Não provado: Debian no servidor, `sudo` com senha, hash errado do Composer, deploy com `pnpm-lock.yaml`, clone por SSH e Apache vindo como dependência do PHP (não acontece no Ubuntu 24.04).
 
 Fontes: `Release/schedule.json` do projeto nodejs, README do `nodejs/corepack`, documentação do pnpm 10 (seção "Using Corepack") e página "How do I install Composer programmatically?" do getcomposer.org.
+
+## 12. Página nova: resultado da etapa 4
+
+Run de referência: [51875655477](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51875655477). Todos os jobs verdes: `pages`, `guides` e `screens` nos três navegadores, com 158 testes em cada um e 84 fotos por navegador (7 páginas, 6 larguras, 2 temas).
+
+Desenho (muda o que o plano sugeria como ponto de partida):
+
+- A cor do terminal do Ubuntu manda na página: a cabeça de cada página e todo bloco de comando são berinjela, nos dois temas, e o laranja é a cor de ação. O bege com ferrugem do plano é o visual de muita página pronta.
+- O colchete laranja à esquerda de cada comando é o do prompt do tema duellj, o que o script instala.
+- Ubuntu Sans e Ubuntu Sans Mono no lugar da JetBrains Mono, hospedadas em `site/assets/fonts` (47 KB as duas, só letras latinas e traços de árvore). Nada mais vem de fora do site. A licença (UFL 1.0) pede que a versão reduzida leve "derivative" no nome, por isso o nome comprido no CSS.
+- Número no `h2` só em ZSH e SSL, que são uma sequência. Nas outras páginas o número não diria nada.
+- O botão de tema tem texto fixo ("Tema escuro") e muda só o `aria-pressed`. Trocar os dois faria o leitor de tela anunciar o contrário.
+- A página de um guia não aponta mais para o `.md`, que agora aponta para ela.
+- `tests/site/guides.sh` não estava no plano: tira os comandos do HTML e roda, para a prova ser do que está publicado.
+
+Comandos corrigidos e a fonte de cada um:
+
+| Onde | O que mudou | Fonte |
+|---|---|---|
+| Início, deploy, README | `curl -fsSL` no lugar de `curl -s`: num 404 o bash não executa a página de erro | manual do curl, opção `--fail` |
+| Início, deploy | Versões de Node e PHP com a data de fim de suporte | `Release/schedule.json` do projeto nodejs; `php.net/supported-versions.php` |
+| Deploy | O corepack não vem mais com o Node 26 | README do `nodejs/corepack`: "up to (but not including) 25.0.0" |
+| Nginx, deploy | Só TLS 1.2 e 1.3 | RFC 8996; `nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_protocols` |
+| Nginx | Cifras da lista intermediária 6.0, sem 3DES, com `ssl_prefer_server_ciphers off` | `ssl-config.mozilla.org/guidelines/latest.json` |
+| Nginx | Sem `ssl_dhparam`: a lista nova não tem cifra DHE | `ngx_http_ssl_module.html#ssl_dhparam` |
+| Nginx, deploy | Sem OCSP stapling, `resolver` e `ssl_trusted_certificate`, que só serviam a ele | letsencrypt.org, "OCSP Service Has Reached End of Life" (06/08/2025) |
+| Nginx | HSTS com `always` | `nginx.org/en/docs/http/ngx_http_headers_module.html#add_header` |
+| Nginx | Nota do `http2 on;`, de 1.25.1 em diante. O `listen ... http2` fica porque o Nginx do Ubuntu 24.04 é o 1.24 | `ngx_http_v2_module.html#http2` e `ngx_http_core_module.html#listen` |
+| Nginx | Remover o site de exemplo e ativar com link, `nginx -t` e reload. Sem isso o Nginx recusa dois `default_server` | provado em `tests/site/guides.sh` |
+| SSL | Emissão com `--pre-hook` e `--post-hook`, ganchos para certificado antigo, `renew --dry-run` | documentação do Certbot, "Renewing certificates" e "Setting up automated renewal" |
+| SSL | Certbot pelo snap com o link em `/usr/local/bin` | `certbot.eff.org/instructions` (Nginx, snap) |
+| ZSH | Endereço `raw.githubusercontent.com` | README do `ohmyzsh/ohmyzsh` |
+| ZSH | Spaceship separado, com `ZSH_THEME="spaceship"` e `ln -sf` | README do `spaceship-prompt/spaceship-prompt` |
+| ZSH | Syntax highlighting por último | `INSTALL.md` do `zsh-users/zsh-syntax-highlighting` |
+| Docker | Dump do MySQL sem `-t` e com a senha do container | página da imagem `mysql` no Docker Hub, "Creating database dumps" |
+| Docker | Importar com `--default-character-set=utf8mb4`. Sem isso, um dump sem `SET NAMES` entra com os acentos estragados (`aÃ§Ã£o`) | provado em `tests/site/guides.sh`, com e sem a opção |
+| Docker | Importar e exportar em blocos separados. Juntos, um só "Copiar" sobrescrevia o `dump.sql` | decisão desta etapa |
+| Docker | `up -d mysql mailpit`: com o MinIO na lista o comando para | provado em `tests/site/guides.sh` |
+| Docker | Grupo `docker` só vale na próxima sessão | docs.docker.com, "Linux post-installation steps" |
+| SSH | Pergunta do e-mail ligada por `&&`, para o `read` não engolir a linha colada em seguida; `ssh-copy-id` e `User`, que faltavam para entrar no servidor | manuais do OpenSSH (`ssh-copy-id`, `ssh_config`) |
+
+A instalação do Docker continua gravando `docker.list`, igual ao script. A documentação atual usa `docker.sources`; os dois formatos valem, e ter um de cada na mesma máquina duplica o repositório.
+
+Do `.md` antigo do Nginx não vieram: `text/js` e `application/x-javascript` (nomes antigos de tipo) e o `include` comentado de um arquivo que não existe no repositório.
+
+Defeitos que os testes acharam na página nova, já corrigidos: o espaço à direita do bloco mudava com o `tabindex` e realimentava o `ResizeObserver` (só o WebKit acusou), e copiar dois blocos seguidos apagava o aviso do segundo para o leitor de tela.
+
+Não provado: emissão e renovação de certificado (precisam de domínio público), o guia de SSH, os comandos de apagar tudo do Docker, as linhas de PowerShell e o Pages de verdade, que só publica da `main`.
