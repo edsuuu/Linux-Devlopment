@@ -181,7 +181,7 @@ Não provado: emissão e renovação de certificado (precisam de domínio públi
 Runs de referência, todos os jobs verdes:
 
 - `site.yml`: [51878819473](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51878819473), no commit `3c43aac`, o último que mexe na página ou nos testes dela.
-- `scripts.yml`: [51877237682](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51877237682), no commit `21b824c`. Depois dele nada mudou em `scripts/`, `tests/scripts/` nem no compose.
+- `scripts.yml`: [51877237682](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51877237682), no commit `21b824c`. Depois dele nada mudou em `scripts/` nem no compose; em `tests/scripts/` só entrou a nova tentativa do curl, explicada abaixo.
 
 Um commit não consegue citar o número do próprio run, que só existe depois do push. Os do último commit saem com `gh run list -R edsuuu/Linux-Devlopment -b work/redesign`. O `scripts.yml` só dispara sozinho quando os scripts mudam; para os outros commits ele roda com `gh workflow run scripts.yml --ref work/redesign`.
 
@@ -198,6 +198,8 @@ Fotos olhadas: as 7 páginas em 320, 768, 1440 e 1920 px, nos dois temas, no Chr
 O teste "comando de uma linha aparece inteiro em 320 px" cobre o primeiro item em cada página.
 
 No run 51878166422 o job `guides` falhou por um erro 503 passageiro do GitHub ao baixar o instalador do Oh My Zsh, e o run foi cancelado. O teste do guia agora tenta de novo; o comando da página não mudou.
+
+No run 51879457753, 11 dos 12 jobs passaram e `dev-setup (ubuntu:24.04, no-zsh)` falhou pelo mesmo motivo: 503 ao baixar o instalador do NVM. O script tentou de novo sozinho e terminou certo, mas o teste reprova qualquer erro na transcrição. A máquina de teste agora tem `retry = 5` no `.curlrc`. Os scripts não mudaram, então quem os roda conta só com a nova tentativa que eles já fazem no fim.
 
 Fontes das pendências novas: aviso de fim de suporte e notas da versão 8.0 em mysql.com; `Release/schedule.json` do nodejs; API do Docker Hub, que responde 404 para `minio/minio`; repositório `minio/minio` no GitHub, arquivado.
 
