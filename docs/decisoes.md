@@ -255,3 +255,17 @@ Runs de referência, no commit `84cce0b`, todos os jobs verdes: `scripts.yml` [5
 - **MinIO sem mudança no compose** (C2). Nenhum registro oficial publica a versão aberta, e a imagem oficial que resta, o AIStor, exige licença por pessoa. O detalhe está em [pendencias.md](pendencias.md).
 
 Fontes: `nodejs.org/dist/index.json` e `Release/schedule.json` do projeto nodejs; API de registro do Docker Hub, do quay.io e do ECR público; README do `minio/minio`; página de instalação em container do AIStor em `docs.min.io`.
+
+## 17. Manter só a versão que serve
+
+Run de referência, no commit `8ef2968`, com todos os jobs verdes: `scripts.yml` [51989394954](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51989394954).
+
+| Defeito | Correção | Prova |
+|---|---|---|
+| Os dois scripts ofereciam manter qualquer Node instalado, e o de máquina local, qualquer PHP | A opção só aparece se a versão instalada não for anterior à mais antiga do menu: Node 22 e PHP 8.3. Senão, uma frase diz o motivo e o menu mostra só as versões para instalar | `dev.sh full`: Node 20 recusado e trocado pelo 24, PHP 8.2 simulado recusado; `deploy.sh existing`: Node 18 do Ubuntu recusado e trocado pelo 24 |
+
+- **O mínimo sai do próprio menu.** Quando uma versão sair dele, o mínimo muda junto. Isto troca a escolha da seção 16, que deixava manter uma versão fora do menu.
+- **O Node diz a própria versão.** O padrão do NVM pode ser um apelido, como `lts/*` ou `system`, que não dá para comparar. Se o padrão aponta para uma versão que não está instalada, não há o que manter e a opção não aparece.
+- **A comparação está nos dois scripts.** Cada um é baixado sozinho, então não há arquivo comum. No de máquina local, PHP e Node usam a mesma função, `can_keep`.
+- **Node 23 e 25** passam no mínimo e podem ser mantidos, embora já estejam sem suporte.
+- Nginx, Apache, Docker e Composer não têm essa opção: se já existem, os scripts não mexem neles.
