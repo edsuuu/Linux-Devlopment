@@ -94,8 +94,10 @@ create_repository() {
     cd "$HOME" || exit 1
 }
 
+# O umask é o de um servidor comum: com ele o php-fpm só escreve se o script de deploy cuidar disso.
 # Uso: deploy <código esperado> <nome do log>
 deploy() {
+    umask 022
     "$HOME/scripts/deploy-demo.sh" > "$OUTPUT_DIR/$2.log" 2>&1
     local code=$?
     check "$2 sai com $1 (saiu com $code)" test "$code" -eq "$1"
@@ -143,7 +145,7 @@ if [ "$SCENARIO" = "existing" ]; then
     check "Apache no ar antes" systemctl is-active apache2
     check "sudo não existe" bash -c '! command -v sudo'
     echo '# do dono' >> /etc/apache2/apache2.conf
-    APACHE_BEFORE="$(find /etc/apache2 -type f -exec sha256sum {} + | sort)"
+    find /etc/apache2 -type f -exec sha256sum {} + > /tmp/apache-before
 
     run_setup 0 existing demo "$HOME/demo.git" '' demo.test "${FULL_STEPS[@]}"
     check_clean_transcript
@@ -151,8 +153,13 @@ if [ "$SCENARIO" = "existing" ]; then
     check_project demo
     check "Apache continua instalado" dpkg -s apache2
     check "Apache continua no ar" systemctl is-active apache2
-    check "config do Apache não mudou" test "$APACHE_BEFORE" = "$(find /etc/apache2 -type f -exec sha256sum {} + | sort)"
+    check "config do Apache não mudou" sha256sum --check --status /tmp/apache-before
     check "o script avisa do Apache" grep -q 'Apache ja estava nesta maquina' "$TRANSCRIPT"
+
+    echo "== de novo, com tudo já instalado"
+    run_setup 1 existing-repeat demo "$HOME/demo.git" '' demo.test "${FULL_STEPS[@]}"
+    check "diz que o projeto já existe" grep -q "projeto 'demo' ja existe" "$TRANSCRIPT"
+    check "Apache continua no ar" systemctl is-active apache2
 
     echo "== seguindo o aviso: Nginx no lugar do Apache, e deploy sem sudo"
     systemctl disable --now apache2 > /dev/null 2>&1
