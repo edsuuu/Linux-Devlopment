@@ -58,10 +58,7 @@ function setupCodeBlocks() {
                 status.textContent = 'Não deu para copiar. O texto ficou selecionado: use Ctrl+C.';
             }
 
-            setTimeout(() => {
-                button.textContent = 'Copiar';
-                status.textContent = '';
-            }, 2000);
+            setTimeout(() => { button.textContent = 'Copiar'; }, 2000);
         });
 
         block.prepend(button);
