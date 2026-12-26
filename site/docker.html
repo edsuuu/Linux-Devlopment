@@ -128,16 +128,19 @@ sudo usermod -aG docker $USER</code></pre>
 </div>
 
 <h2 id="dumps">Importar e exportar dumps</h2>
-<p>A primeira linha importa, a segunda exporta. O MySQL usa a senha que já está no container:</p>
-<div class="cb" data-label="mysql">
-<pre><code>docker exec -i mysql_container sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &lt; dump.sql
-docker exec mysql_container sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &gt; dump.sql</code></pre>
+<p>Exportar grava por cima do <code>dump.sql</code> que estiver na pasta. No MySQL, a senha usada é a que já está no container.</p>
+<div class="cb" data-label="importar no mysql">
+<pre><code>docker exec -i mysql_container sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &lt; dump.sql</code></pre>
 </div>
-<div class="cb" data-label="postgres">
-<pre><code>docker exec -i postgres_container psql -U postgres -d nomeDoBanco &lt; dump.sql
-docker exec postgres_container pg_dump -U postgres -d nomeDoBanco &gt; dump.sql</code></pre>
+<div class="cb" data-label="exportar do mysql">
+<pre><code>docker exec mysql_container sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &gt; dump.sql</code></pre>
 </div>
-<p>Copie uma linha de cada vez: as duas usam o mesmo <code>dump.sql</code>, e a segunda grava por cima dele.</p>
+<div class="cb" data-label="importar no postgres">
+<pre><code>docker exec -i postgres_container psql -U postgres -d nomeDoBanco &lt; dump.sql</code></pre>
+</div>
+<div class="cb" data-label="exportar do postgres">
+<pre><code>docker exec postgres_container pg_dump -U postgres -d nomeDoBanco &gt; dump.sql</code></pre>
+</div>
 
 <h2 id="limpar">Parar e apagar tudo</h2>
 <p>Parar todos os containers não apaga nada:</p>
