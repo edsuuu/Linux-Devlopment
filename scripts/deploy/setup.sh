@@ -188,7 +188,11 @@ if [ ! -f "$HOME/.ssh/id_ed25519" ]; then
 fi
 
 if [ -n "$DOMAIN" ]; then
-    if command -v nginx > /dev/null; then
+    if ! command -v nginx > /dev/null; then
+        log_warn "nginx nao esta instalado — pulando a configuracao do site"
+    elif [ ! -d /etc/nginx/sites-available ] || [ ! -d /etc/nginx/sites-enabled ]; then
+        log_warn "este nginx nao usa sites-available e sites-enabled — pulando a configuracao do site, crie a sua em /etc/nginx/conf.d"
+    else
         PHP_SHORT="$("$PHP_BINARY" -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
         NGINX_CONF="/etc/nginx/sites-available/$PROJECT"
         FPM_SOCKET="/run/php/php$PHP_SHORT-fpm.sock"
@@ -269,14 +273,18 @@ EOF
 
         $SUDO ln -sfn "$NGINX_CONF" "/etc/nginx/sites-enabled/$PROJECT"
 
-        if $SUDO nginx -t > /dev/null 2>&1; then
-            $SUDO systemctl reload nginx
-            log_info "nginx servindo $DOMAIN a partir de $PROJECT_DIR/current/public"
+        if NGINX_CHECK="$($SUDO nginx -t 2>&1)"; then
+            if $SUDO systemctl reload nginx 2> /dev/null; then
+                log_info "nginx servindo $DOMAIN a partir de $PROJECT_DIR/current/public"
+            else
+                log_warn "config do site pronta, mas o nginx nao esta no ar — libere a porta 80 e rode: $SUDO systemctl restart nginx"
+            fi
         else
-            log_error "config do nginx invalida — revise $NGINX_CONF e rode: sudo nginx -t"
+            $SUDO rm -f "/etc/nginx/sites-enabled/$PROJECT"
+            log_error "config do nginx invalida — o site $PROJECT ficou desabilitado:"
+            echo "$NGINX_CHECK" >&2
+            log_warn "revise $NGINX_CONF, refaca o link em /etc/nginx/sites-enabled e rode: $SUDO nginx -t"
         fi
-    else
-        log_warn "nginx nao esta instalado — pulando a configuracao do site"
     fi
 fi
 
