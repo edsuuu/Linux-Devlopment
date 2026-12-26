@@ -455,7 +455,7 @@ main:focus {
     grid-column: 1 / -1;
     min-width: 0;
     margin: 0 0 0 34px;
-    padding: 6px 16px 20px 0;
+    padding: 6px 40px 20px 0;
     overflow-x: auto;
     font-size: 17px;
     line-height: 1.55;
@@ -465,8 +465,7 @@ main:focus {
 
 /* O JS põe tabindex="0" só no bloco que rola para o lado. */
 .cb pre[tabindex="0"] {
-    padding-right: 48px;
-    mask-image: linear-gradient(to left, transparent, #000 48px);
+    mask-image: linear-gradient(to left, transparent, #000 40px);
 }
 
 .cb:has(pre:focus-visible) {

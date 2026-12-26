@@ -130,7 +130,7 @@ sudo usermod -aG docker $USER</code></pre>
 <h2 id="dumps">Importar e exportar dumps</h2>
 <p>Exportar grava por cima do <code>dump.sql</code> que estiver na pasta. No MySQL, a senha usada é a que já está no container.</p>
 <div class="cb" data-label="importar no mysql">
-<pre><code>docker exec -i mysql_container sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &lt; dump.sql</code></pre>
+<pre><code>docker exec -i mysql_container sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 nomeDoBanco' &lt; dump.sql</code></pre>
 </div>
 <div class="cb" data-label="exportar do mysql">
 <pre><code>docker exec mysql_container sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" nomeDoBanco' &gt; dump.sql</code></pre>
