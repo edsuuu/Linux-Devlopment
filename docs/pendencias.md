@@ -18,7 +18,9 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **D8, `/var/www/projects`.** Só a própria pasta tem o dono ajustado. O que está dentro não muda mais.
 - **Agente SSH.** O script não abre mais um `ssh-agent`. A chave tem o nome padrão e não tem senha, então o `ssh` a usa direto.
 - **D14, sem terminal** (cron, pipe) o script sai com erro claro em vez de morrer calado.
-- **D12, rótulos** de PHP e Node mostram até quando vai o suporte. As opções são as mesmas.
+- **D12, rótulos** de PHP e Node mostram até quando vai o suporte.
+- **Menu do Node só com as LTS em suporte**: 26, 24 e 22. Quem já tem uma versão padrão no NVM vê primeiro "Manter versão atual", que deixa o Node como está, mesmo que seja uma versão que saiu do menu.
+- **ZSH que só instala na segunda tentativa** não deixa mais o terminal sem Node e sem Laravel. As linhas do NVM e do Composer são conferidas de novo depois das retentativas, quando o `~/.zshrc` já existe.
 
 ### Scripts de servidor (`scripts/deploy/setup.sh` e `scripts/deploy/deploy.template.sh`)
 
@@ -31,6 +33,7 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **T1, deploy que falha** antes da troca do `current` apaga a pasta da própria release. Para investigar, o que resta é a saída do terminal e o `laravel.log`. Uma migration que já rodou não é desfeita.
 - **T3, `umask 002` no deploy.** Todo arquivo que o deploy cria nasce com escrita para o grupo, inclusive o código da release.
 - **Nginx parado** não derruba mais o script no fim: vira aviso, e o script de deploy é gerado.
+- **Menu do Node** oferece 26, 24 e 22. Num servidor que já tem Node e npm em `/usr/bin`, a primeira opção é "Manter a versao atual", que não troca o repositório nem o pacote.
 
 Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma cópia do modelo. Para receber T1, T2 e T3 precisa ser gerado de novo.
 
@@ -44,21 +47,33 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 
 ### Docker (`docs/docker-compose.yml`)
 
-- **C2, MinIO não sobe para ninguém.** A imagem `minio/minio` saiu do Docker Hub (a API responde 404) e o repositório oficial está arquivado, com o aviso "no longer maintained" e sem binários prontos da versão aberta. O compose continua com ela, porque a troca é escolha do dono: imagem mantida por terceiros (`pgsty/minio`, `chainguard/minio`; a `alpine/minio` não é atualizada desde 10/2025), outro servidor S3, ou tirar do compose.
-- **`mysql:8.0` sem suporte.** A 8.0.46, de abril de 2026, foi a última. A MySQL recomenda ir para a 8.4 ou a 9.7, as duas LTS. Trocar a imagem atualiza os dados do volume na primeira subida e não tem volta: exporte um dump antes.
+- **C2, MinIO não sobe para ninguém.** Nenhum registro oficial publica mais a versão aberta, conferido pela API de cada um em 26/12/2026: `minio/minio` recusa o acesso anônimo no Docker Hub e no `quay.io`, não existe no ECR público, e o README oficial diz que agora ela é distribuída só como código-fonte. O que a MinIO ainda publica é o `quay.io/minio/aistor/minio`, outro produto, que não roda sem um arquivo de licença pedido no site por cada pessoa. O compose continua como estava. Opções: imagem mantida por terceiros (`pgsty/minio`, `chainguard/minio`; a `alpine/minio` não é atualizada desde 10/2025), o AIStor com licença, outro servidor S3, ou tirar do compose.
+- **`mysql:8.0` sem suporte.** A 8.0.46, de abril de 2026, foi a última. A MySQL recomenda ir para a 8.4 ou a 9.7, as duas LTS. Trocar a imagem atualiza os dados do volume na primeira subida e não tem volta, por isso a cópia vem antes. Comando para a 8.4, ainda não testado:
+
+  ```bash
+  cd ~/database \
+    && sudo docker exec mysql_container sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --all-databases --routines --events' > mysql-8.0.sql \
+    && sed -i 's/mysql:8.0/mysql:8.4/' docker-compose.yml \
+    && sudo docker compose up -d mysql
+  ```
+
+  Para quem instalar daqui em diante, o mesmo `sed` vale para `docs/docker-compose.yml`.
 - **Postgres** voltar ou não ao compose. O arquivo só tinha o volume dele, sem o serviço, e a página antiga dizia que ele vinha junto. O volume saiu, a página diz que o serviço não vem e os comandos de Postgres do guia ficaram.
-- **Portas abertas para a rede.** As portas do compose valem em todas as interfaces, com senha de exemplo (`root`). Quem estiver na mesma rede entra no banco. Sugestão: `127.0.0.1:3306:3306`, e o mesmo nas outras. A página avisa.
+- **Portas abertas para a rede.** As portas do compose valem em todas as interfaces, com senha de exemplo (`root`). Quem estiver na mesma rede entra no banco. A página avisa. Para deixar só na própria máquina, em quem já instalou (o mesmo `sed` vale para `docs/docker-compose.yml`), comando ainda não testado:
+
+  ```bash
+  cd ~/database \
+    && sed -i -E 's/- "([0-9]+:[0-9]+)"/- "127.0.0.1:\1"/' docker-compose.yml \
+    && sudo docker compose up -d mysql mailpit
+  ```
 
 ### Versões nos menus
 
-- **Node sem suporte.** O 20, o 23 e o 25 não recebem mais correção e continuam no menu da máquina local, que abre no 25. O 26, o LTS ativo, não está nele.
-- **Menus diferentes.** A máquina local oferece 25, 24, 23, 22 e 20. O servidor oferece 26, 24, 22 e 20 e abre no 24. Sugestão: 26, 24 e 22 nos dois.
 - **PHP 8.3** continua com o rótulo "recomendado", mas só recebe correção de segurança. O 8.5 é o que tem suporte por mais tempo dos três.
 
 ### Script de máquina local
 
 - **`dnf`, `pacman` e `zypper`** são detectados, mas o script só funciona com `apt`: os nomes dos pacotes e os repositórios são de Debian e Ubuntu. Tirar a detecção ou completar o suporte. A página e o README já dizem que precisa de `apt`.
-- **ZSH que só instala na segunda tentativa** fica sem Node e sem Laravel no terminal: o `~/.zshrc` nasce depois de os módulos `node` e `php` já terem gravado as linhas deles. Rodar o script outra vez conserta. Visto no CI, num 503 do GitHub ([run 51884630799](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51884630799)). Sugestão: repetir `node` e `php` quando o `zsh` passar na retentativa.
 - **Nginx e PHP-FPM com usuários diferentes.** O Nginx do nginx.org roda como `nginx`, e o socket do php-fpm é do `www-data`. Um site PHP nessa máquina responde 502 até o `nginx` entrar no grupo `www-data` ou o `user` do `nginx.conf` mudar. Visto só por leitura.
 
 ### Scripts de servidor
@@ -82,6 +97,6 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 
 - Certificado: emissão e renovação, que precisam de um domínio público.
 - Guia de SSH, comandos de PowerShell, instalação do Docker pela página e os comandos de apagar tudo do Docker.
-- Máquina local: WSL, Apache, PHP 8.5 e 8.3, Node diferente do 24, hash errado do Composer e arquivo de configuração alterado à mão durante o `apt-get upgrade`.
+- Máquina local: WSL, Apache, PHP 8.5 e 8.3, instalar o Node 22 pelo menu, hash errado do Composer e arquivo de configuração alterado à mão durante o `apt-get upgrade`.
 - Servidor: Debian, `sudo` com senha, projeto com `pnpm-lock.yaml`, clone por SSH, hash errado do Composer e Apache vindo como dependência do PHP.
 - O Pages de verdade, que só publica da `main`. O CI prova o build do Jekyll.
