@@ -63,12 +63,9 @@ check_default_site() {
     docker cp "$work/nginx.conf" web:/etc/nginx/sites-available/seudominio > /dev/null
 
     block nginx 'ln -sfn' | sed 's/sudo //; /systemctl/d' > "$work/enable.sh"
-    if docker exec -i web bash -e < "$work/enable.sh" 2>&1 | tee "$work/check.txt" | grep -q 'duplicate default server'; then
-        ok "com o site de exemplo o Nginx recusa, como a página diz"
-    else
-        cat "$work/check.txt"
-        exit 1
-    fi
+    docker exec -i web bash -e < "$work/enable.sh" > "$work/check.txt" 2>&1 || true
+    grep 'duplicate default server' "$work/check.txt"
+    ok "com o site de exemplo o Nginx recusa, como a página diz"
 
     block nginx 'sites-enabled/default' | sed 's/sudo //' | docker exec -i web bash -e
     docker exec -i web bash -e < "$work/enable.sh"
@@ -109,7 +106,7 @@ ok "MySQL e Mailpit no ar"
 cd "$work"
 docker exec mysql_container mysql -uroot -proot -e "$(block docker 'create database' | sed 's/nome;/nomeDoBanco;/')" 2> /dev/null
 printf "create table item (name varchar(20));\ninsert into item values ('ação');\n" > dump.sql
-block docker 'exec mysqldump' > dumps.sh
+{ block docker 'exec mysql '; block docker 'exec mysqldump'; } > dumps.sh
 bash -e dumps.sh
 grep -q "ação" dump.sql
 if grep -q $'\r' dump.sql; then exit 1; fi
@@ -119,7 +116,7 @@ ok "importar e exportar no MySQL, duas vezes, sem quebra de linha de terminal"
 docker run -d --name postgres_container -e POSTGRES_PASSWORD=root -e POSTGRES_DB=nomeDoBanco postgres:17 > /dev/null
 until docker exec postgres_container psql -h 127.0.0.1 -U postgres -d nomeDoBanco -c 'select 1' > /dev/null 2>&1; do sleep 2; done
 printf "create table item (name text);\ninsert into item values ('ação');\n" > dump.sql
-block docker 'pg_dump' > dumps.sh
+{ block docker 'psql -U postgres -d'; block docker 'pg_dump'; } > dumps.sh
 bash -e dumps.sh > /dev/null
 grep -q "ação" dump.sql
 if grep -q $'\r' dump.sql; then exit 1; fi
