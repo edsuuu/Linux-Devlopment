@@ -14,23 +14,34 @@ log_success() { echo -e "${GREEN}[SUCCESS]${RESET} $*"; }
 log_warning() { echo -e "${YELLOW}[WARNING]${RESET} $*"; }
 log_error()   { echo -e "${RED}[ERROR]${RESET}   $*" >&2; }
 
+if ! { : >/dev/tty; } 2>/dev/null; then
+    log_error "Este script faz perguntas e precisa de um terminal. Rode direto num terminal."
+    exit 1
+fi
+
+# O PATH de usuário comum no Debian não tem /usr/sbin, onde fica o nginx.
+PATH="$PATH:/usr/sbin"
+USER="${USER:-$(id -un)}"
+
 BACKGROUND_PIDS=()
 
+# Um apt em andamento roda como root e não recebe o sinal: ele termina sozinho,
+# o que é melhor do que deixar o dpkg pela metade.
 cleanup() {
     tput cnorm 2>/dev/null || echo -ne "\033[?25h" >/dev/tty
 
-    local pids=("${BACKGROUND_PIDS[@]}")
-    if [[ ${#pids[@]} -gt 0 ]]; then
-        for pid in "${pids[@]}"; do
-            if kill -0 "$pid" 2>/dev/null; then
-                kill -TERM "$pid" 2>/dev/null || true
-            fi
-        done
-    fi
+    for pid in "${BACKGROUND_PIDS[@]}"; do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
     printf "\r\033[2K" >/dev/tty
 }
 
-trap cleanup EXIT INT TERM
+set_traps() {
+    trap cleanup EXIT
+    trap 'exit 130' INT TERM
+}
+
+set_traps
 
 run_silent() {
     local msg="$1"; shift
@@ -53,11 +64,12 @@ run_silent() {
     local spinner_pid=$!
     BACKGROUND_PIDS+=("$spinner_pid")
 
-    wait "$pid"
-    local exit_code=$?
+    local exit_code=0
+    wait "$pid" || exit_code=$?
 
     kill "$spinner_pid" 2>/dev/null || true
     wait "$spinner_pid" 2>/dev/null || true
+    BACKGROUND_PIDS=()
     printf "\033[2K\r" >/dev/tty
 
     if [[ $exit_code -eq 0 ]]; then
@@ -69,6 +81,16 @@ run_silent() {
         rm -f "$log_file"
         return 1
     fi
+}
+
+# Não chame dentro de "if", "&&" ou "||": o bash desligaria o set -e do módulo.
+run_isolated() {
+    (
+        BACKGROUND_PIDS=()
+        set_traps
+        set -e
+        "$1"
+    )
 }
 
 select_arrow() {
@@ -721,7 +743,7 @@ FAILED_MODULES=()
 run_module() {
     local name="$1" fn="$2"
     set +e
-    $fn
+    run_isolated "$fn"
     local code=$?
     set -e
     if [[ $code -ne 0 ]]; then
@@ -739,13 +761,14 @@ run_module "folders"  "setup_folders"
 run_module "docker" "install_docker"
 run_module "ssh"    "setup_ssh"
 
+STILL_FAILED=()
+
 if [[ ${#FAILED_MODULES[@]} -gt 0 ]]; then
     echo -e "\n${BOLD}${YELLOW}Retentando módulos com falha...${RESET}"
-    STILL_FAILED=()
     for entry in "${FAILED_MODULES[@]}"; do
         mod_name="${entry%%:*}"; mod_fn="${entry##*:}"
         log_info "Retentando: ${mod_name}..."
-        set +e; $mod_fn; retry_code=$?; set -e
+        set +e; run_isolated "$mod_fn"; retry_code=$?; set -e
         if [[ $retry_code -ne 0 ]]; then
             STILL_FAILED+=("$mod_name")
             log_error "Módulo '${mod_name}' falhou novamente."
@@ -753,14 +776,15 @@ if [[ ${#FAILED_MODULES[@]} -gt 0 ]]; then
             log_success "Módulo '${mod_name}' concluído na segunda tentativa."
         fi
     done
-    [[ ${#STILL_FAILED[@]} -gt 0 ]] && \
-        echo -e "\n${RED}Atenção manual necessária: ${STILL_FAILED[*]}${RESET}"
 fi
 
 kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
 
-echo -e "${GREEN}${BOLD}"
-cat << "EOF"
+if [[ ${#STILL_FAILED[@]} -gt 0 ]]; then
+    echo -e "\n${RED}Atenção manual necessária: ${STILL_FAILED[*]}${RESET}"
+else
+    echo -e "${GREEN}${BOLD}"
+    cat << "EOF"
     _____ ______ _______ _    _ _____     _____ ____  __  __ _____  _      ______ _______ ______
    / ____|  ____|__   __| |  | |  __ \   / ____/ __ \|  \/  |  __ \| |    |  ____|__   __|  ____|
   | (___ | |__     | |  | |  | | |__) | | |   | |  | | \  / | |__) | |    | |__     | |  | |__
@@ -769,12 +793,23 @@ cat << "EOF"
   |_____/|______|  |_|   \____/|_|       \_____\____/|_|  |_|_|    |______|______|  |_|  |______|
 
 EOF
-echo -e "${RESET}"
+    echo -e "${RESET}"
+fi
+
 echo -e ""
 echo -e "  • Projetos: ${BOLD}/var/www/projects${RESET}  →  ~/projects"
-echo -e "  • Docker:   ${BOLD}~/database/docker-compose.yml${RESET}"
-echo -e "  • Containers: MySQL · MinIO · Mailpit"
+if [[ " ${STILL_FAILED[*]} " != *" docker "* ]]; then
+    RUNNING_SERVICES="$(sudo docker compose -f "$HOME/database/docker-compose.yml" ps --services --status running)" || RUNNING_SERVICES=""
+    echo -e "  • Docker:   ${BOLD}~/database/docker-compose.yml${RESET}"
+    echo -e "  • Containers no ar: ${RUNNING_SERVICES//$'\n'/ · }"
+fi
 echo -e ""
+
+if ! command -v zsh &>/dev/null; then
+    echo -e "${YELLOW}Abra um novo terminal para usar o que foi instalado.${RESET}\n"
+    exit $(( ${#STILL_FAILED[@]} > 0 ))
+fi
+
 echo -e "${YELLOW}Entrando no ZSH...${RESET}\n"
 
 exec zsh
