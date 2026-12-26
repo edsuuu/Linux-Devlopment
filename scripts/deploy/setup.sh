@@ -178,6 +178,10 @@ $SUDO mkdir -p "$PROJECT_DIR"/{releases,shared/storage}
 $SUDO mkdir -p "$PROJECT_DIR"/shared/storage/{app/public,framework/{cache/data,sessions,testing,views},logs}
 
 $SUDO chown -R "$DEPLOY_USER":www-data "$PROJECT_DIR"
+    # O Node deixou de trazer o corepack a partir do 25.
+    if ! command -v corepack > /dev/null; then
+        spin "instalando corepack" $SUDO npm install -g corepack
+    fi
 $SUDO chmod -R 2775 "$PROJECT_DIR/shared/storage"
 $SUDO usermod -aG www-data "$DEPLOY_USER"
 
