@@ -30,6 +30,7 @@ jobs:
           shellcheck -x tests/scripts/*.sh
           python3 tests/scripts/drive.py
       - name: Scripts do projeto
+        if: ${{ !cancelled() }}
         run: |
           shellcheck -x scripts/dev-machine-setup/setup.sh scripts/deploy/setup.sh scripts/deploy/deploy.template.sh \
             | tee shellcheck.txt

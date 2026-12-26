@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Roda dentro do container, como o usuário dev, numa sessão de login.
 # Uso: dev.sh full|no-zsh <pasta das transcrições>
+# As aspas simples são de propósito: quem expande é o shell de cada conferência, e "~" é só rótulo.
+# shellcheck disable=SC2016,SC2088
 set -uo pipefail
 
 SCENARIO="$1"
@@ -26,11 +28,13 @@ run_setup() {
     python3 "$HERE/drive.py" "$transcript" "$SETUP" "$@"
     local code=$?
     check "script sai com 0 (saiu com $code)" test "$code" -eq 0
-    grep -nE '\[ERROR\]|Falha|Atenção manual' "$transcript"
+    grep -nE '\[ERROR\]|Falha|Atenção manual|: not found|command not found' "$transcript"
     check "transcrição sem erro" test $? -eq 1
 }
 
 check_docker() {
+    # O script esconde o motivo quando um container não sobe; aqui ele aparece.
+    sudo docker compose -f ~/database/docker-compose.yml up -d 2>&1 | grep -i error
     check "os três containers no ar" bash -c \
         'test "$(sudo docker compose -f ~/database/docker-compose.yml ps --services --status running | wc -l)" -eq 3'
 }
@@ -40,7 +44,7 @@ check_machine() {
     check "Composer" composer --version
     check "Laravel Installer no terminal" zsh -ic 'laravel --version'
     check "Node 24 no terminal" zsh -ic 'node -v | grep -q "^v24\."'
-    check "Nginx" nginx -v
+    check "Nginx" sudo nginx -v
     check "ZSH é o shell padrão" bash -c 'getent passwd dev | grep -q "/zsh$"'
     check "~/projects resolve" test -e "$HOME/projects"
     check "~/configs resolve" test -e "$HOME/configs"
