@@ -26,12 +26,12 @@ Achados por leitura. Os marcados com (CI) ainda precisam ser confirmados rodando
 
 | # | Linha | Defeito | Gravidade |
 |---|---|---|---|
-| D1 | 153-157, 372-373 | `pkg_install "..." bash -c "DEBIAN_FRONTEND=... apt-get install ..."` vira `sudo apt-get install -y bash -c "<texto>"`. O `-c` do apt-get é "arquivo de configuração", então o comando falha. O PHP nunca instala, e Composer e Laravel Installer (linhas 383-401) nunca são alcançados. (CI) | alta |
-| D2 | 721-731 | `run_module` desliga o `set -e` e as funções quase sempre terminam em `log_success`. Um passo que falha no meio não marca o módulo como falho: imprime sucesso falso e a retentativa do final quase nunca dispara. | alta |
+| D1 | 153-157, 372-373 | `pkg_install "..." bash -c "DEBIAN_FRONTEND=... apt-get install ..."` vira `sudo apt-get install -y bash -c "<texto>"`. O `-c` do apt-get é "arquivo de configuração", então o comando falha. O PHP nunca instala, e Composer e Laravel Installer (linhas 383-401) nunca são alcançados. **Confirmado no CI.** | alta |
+| D2 | 721-731 | `run_module` desliga o `set -e` e as funções quase sempre terminam em `log_success`. Um passo que falha no meio não marca o módulo como falho: imprime sucesso falso e a retentativa do final quase nunca dispara. **Confirmado no CI** (container que não subiu e `nginx: command not found`, os dois com `[SUCCESS]`). Com módulo falho, o script ainda sai com 0. | alta |
 | D3 | 177, 157, 479, 495, 526 | `apt-get upgrade/install` com a saída escondida pelo spinner e sem modo não interativo. Uma pergunta do dpkg ou do needrestart (Ubuntu 22.04) trava o script sem mostrar nada. | alta |
-| D4 | 780 | `exec zsh` sempre, mesmo quando a pessoa escolheu "Não" para o ZSH. Sem zsh instalado o script termina com erro 127. | média |
+| D4 | 780 | `exec zsh` sempre, mesmo quando a pessoa escolheu "Não" para o ZSH. Sem zsh instalado o script termina com `exec: zsh: not found`. **Confirmado no CI**: código 127 no Ubuntu 24.04 e no Debian 12, código 0 no Ubuntu 22.04. | média |
 | D5 | 33 | O trap de INT/TERM não sai do script. Ctrl+C só derruba o passo atual; o script segue para o próximo módulo e ainda retenta no final. | média |
-| D6 | 431-446, 469-476 | `~/configs` aponta para `/etc/nginx/sites-available`, mas o Nginx do repositório oficial (nginx.org), que o próprio script instala, usa `/etc/nginx/conf.d` e não cria `sites-available`. O link nasce quebrado. | média |
+| D6 | 431-446, 469-476 | `~/configs` aponta para `/etc/nginx/sites-available`, mas o Nginx do repositório oficial (nginx.org), que o próprio script instala, usa `/etc/nginx/conf.d` e não cria `sites-available`. O link nasce quebrado. **Confirmado no CI.** | média |
 | D7 | 471-472 | `gpg --dearmor -o` sem `--yes`. Se a primeira execução parou depois de criar a chave e antes de criar a lista, a segunda fica esperando "Overwrite? (y/N)" atrás do spinner. | média |
 | D8 | 413, 417 | `chown -R` em `/var/www/projects` a cada execução. Rodar de novo troca o grupo de tudo que já está lá (por exemplo `storage` com grupo `www-data`). | média |
 | D9 | 281 | NVM instalado a partir de `HEAD` (branch em movimento). A documentação oficial manda fixar a tag; a atual é `v0.42.0` (conferido em `gh api repos/nvm-sh/nvm/releases/latest`). | média |
@@ -42,18 +42,20 @@ Achados por leitura. Os marcados com (CI) ainda precisam ser confirmados rodando
 | D14 | 20, 30, 47, 61, 97 | Escreve e lê em `/dev/tty` sem checar. Sem terminal o script morre sem dizer o motivo. | baixa |
 | D15 | 558 | A URL do `docker-compose.yml` é fixa na `main`: não dá para testar o arquivo da branch. | baixa |
 | D16 | 776 | A mensagem final cita sempre "MySQL · MinIO · Mailpit", mesmo se o Docker falhou. | baixa |
+| D17 | 460, 484 | Achado no CI, só no Debian: o `PATH` do usuário comum não tem `/usr/sbin`, então `command -v nginx` e `nginx -v` falham. A mensagem sai `[SUCCESS] Nginx instalado: ... nginx: command not found` e a segunda execução tenta instalar de novo. | baixa |
 
 ### `docs/docker-compose.yml`
 
 | # | Linha | Defeito |
 |---|---|---|
 | C1 | 37 | Volume `postgres_data` sem serviço. O Postgres saiu do arquivo no commit `f64f817`, o mesmo que criou a página dizendo que ele vem junto. |
+| C2 | 14 | Achado no CI: a imagem `minio/minio` não existe mais no Docker Hub (`pull access denied ... repository does not exist`). O MinIO não sobe em nenhuma das três distros. Trocar de imagem é escolha do dono. |
 
 ### `scripts/deploy/setup.sh`
 
 | # | Linha | Defeito | Gravidade |
 |---|---|---|---|
-| S1 | 141 | `corepack enable` direto. O Node 25 e os seguintes não trazem mais o corepack; com "Node 26" (primeira opção do menu) o script aborta aqui, depois de instalar tudo e antes de criar o projeto. (CI) | alta |
+| S1 | 141 | `corepack enable` direto. O Node 25 e os seguintes não trazem mais o corepack; com "Node 26" (primeira opção do menu) o script aborta aqui, depois de instalar tudo e antes de criar o projeto. **Confirmado no CI.** | alta |
 | S2 | 116-121 | Remove com `purge` qualquer Apache instalado, inclusive um que já estava no servidor antes do script, apagando `/etc/apache2`. A página promete remover só o que veio como dependência do PHP. | alta |
 | S3 | 244-251 | Se `nginx -t` falha, o link em `sites-enabled` fica. A config quebrada impede o próximo reload e o Nginx não sobe no próximo boot. | alta |
 | S4 | 3, 110-131 | `export DEBIAN_FRONTEND=noninteractive` não atravessa o `sudo` (o sudoers do Ubuntu limpa o ambiente). Só vale quando o script roda como root. | média |
@@ -62,6 +64,7 @@ Achados por leitura. Os marcados com (CI) ainda precisam ser confirmados rodando
 | S7 | 193, 206 | Supõe que `/etc/nginx/sites-available` existe. Com Nginx do nginx.org o `tee` falha, o script aborta com a estrutura já criada, e a nova tentativa para em "projeto já existe". | baixa |
 | S8 | 98-108 | Rótulo velho: Node 20 já passou do fim de vida, 24 não é mais o "LTS atual". | baixa |
 | S9 | 260 | Arquivo temporário do template nunca é apagado. | baixa |
+| S10 | 111, 185 | Achado no CI: usa `ssh-keygen` sem instalar o cliente SSH, e o script de deploy usa `git` sem ninguém instalar. Em máquina mínima o setup aborta na linha 185 com a estrutura do projeto já criada, e a nova tentativa para em "ja existe". | média |
 
 ### `scripts/deploy/deploy.template.sh`
 
@@ -229,6 +232,8 @@ Correções:
 - D14: no início, se não há `/dev/tty`, erro claro e saída.
 - D15: `COMPOSE_URL="${COMPOSE_URL:-<url de hoje>}"`, no mesmo molde do `BASE_URL` que já existe no deploy. O teste aponta para o arquivo da branch.
 - D16: a linha dos containers só aparece se o módulo Docker passou.
+- D17: procurar o Nginx também em `/usr/sbin` (por exemplo `PATH="$PATH:/usr/sbin"` no topo).
+- C2: não há troca óbvia de imagem. Enquanto o dono não decide, o script avisa que o MinIO não subiu sem marcar sucesso falso; o teste confere MySQL e Mailpit e trata o MinIO à parte. Registrar em `docs/pendencias.md`.
 - C1: tirar o volume órfão `postgres_data`. O Postgres não volta por conta própria (pendência).
 - Avisos do shellcheck: corrigir. Onde for intencional, `# shellcheck disable=SCxxxx` com o motivo na linha.
 
@@ -262,6 +267,7 @@ Correções:
 - S7: se `/etc/nginx/sites-available` não existe, avisar e pular a config do site.
 - S8: rótulos do menu de Node.
 - S9: apagar o temporário do template.
+- S10: `git` e `openssh-client` entram nas dependências base. Depois disso, tirar do `tests/scripts/deploy.sh` a instalação do `openssh-client`.
 - T1: `trap` que apaga a pasta da release se o deploy falhar antes da troca do `current`.
 - T2: mesma detecção de `SUDO` do `setup.sh`.
 - T3: `umask 002` no início.
@@ -322,7 +328,7 @@ Arquivos: `README.md`, `docs/pendencias.md`, `docs/decisoes.md`, `.gitignore` (n
 - `docs/pendencias.md` completo: comportamento que mudou (etapas 2 e 3) e o que ficou para o dono decidir:
   - Postgres voltar ou não ao compose;
   - portas do compose abertas em todas as interfaces com senha padrão (sugestão: `127.0.0.1:3306:3306`);
-  - `mysql:8.0` fora de suporte desde abril de 2026 e `minio/minio:latest` sem imagem nova da comunidade (confirmar antes de escrever);
+  - `mysql:8.0` fora de suporte desde abril de 2026 e `minio/minio` fora do Docker Hub (C2, provado no CI): qual imagem ou programa entra no lugar;
   - opções de Node com fim de vida ainda no menu e menus diferentes entre os dois scripts;
   - `dnf`, `pacman` e `zypper` são detectados mas o script só funciona com `apt`;
   - Nginx do nginx.org roda como usuário `nginx`, e o socket do php-fpm é do `www-data`;
