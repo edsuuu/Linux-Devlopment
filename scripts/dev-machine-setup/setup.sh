@@ -468,12 +468,11 @@ setup_folders() {
 
     if [[ ! -d "$projects_dir" ]]; then
         sudo mkdir -p "$projects_dir"
-        sudo chown -R "$USER":"$(id -gn)" "$projects_dir"
         log_success "Pasta criada: $projects_dir"
     else
         log_warning "Pasta já existe: $projects_dir"
-        sudo chown -R "$USER":"$(id -gn)" "$projects_dir"
     fi
+    sudo chown "$USER":"$(id -gn)" "$projects_dir"
 
     local symlink="$HOME/projects"
 
@@ -488,12 +487,22 @@ setup_folders() {
 
     local target_config_dir=""
     case "${WEB_SERVER:-none}" in
-        nginx)  target_config_dir="/etc/nginx/sites-available" ;;
+        nginx)
+            target_config_dir="/etc/nginx/conf.d"
+            if [[ -d /etc/nginx/sites-available ]]; then
+                target_config_dir="/etc/nginx/sites-available"
+            fi
+            ;;
         apache) target_config_dir="/etc/apache2/sites-available" ;;
         *)      log_info "Nenhum servidor web selecionado. Pulando symlink de configs." ; return 0 ;;
     esac
 
     local configs_symlink="$HOME/configs"
+    if [[ ! -e "$configs_symlink" && "$(readlink "$configs_symlink")" == "/etc/nginx/sites-available" ]]; then
+        rm "$configs_symlink"
+        log_info "Link quebrado de uma execução antiga removido: $configs_symlink"
+    fi
+
     if [[ -L "$configs_symlink" ]]; then
         log_warning "Symlink de configs já existe: $configs_symlink -> $(readlink "$configs_symlink")"
     elif [[ -d "$configs_symlink" ]]; then
