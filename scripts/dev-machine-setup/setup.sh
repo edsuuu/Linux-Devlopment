@@ -310,11 +310,19 @@ install_zsh() {
     fi
 
     if [[ -f "$HOME/.zshrc" ]]; then
-        sed -i 's/^ZSH_THEME=.*/ZSH_THEME="duellj"/' "$HOME/.zshrc"
-        sed -i 's/^plugins=.*/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' "$HOME/.zshrc"
+        # Só os valores que o Oh My Zsh grava ao instalar: tema e plugins que a pessoa escolheu ficam.
+        local plugins='plugins=(git zsh-autosuggestions zsh-syntax-highlighting)'
+        sed -i --follow-symlinks \
+            -e 's/^ZSH_THEME="robbyrussell"$/ZSH_THEME="duellj"/' \
+            -e "s/^plugins=(git)\$/$plugins/" "$HOME/.zshrc"
+
+        if ! grep -qxF 'ZSH_THEME="duellj"' "$HOME/.zshrc" || ! grep -qxF "$plugins" "$HOME/.zshrc"; then
+            log_warning "O ~/.zshrc já estava personalizado: tema e plugins ficaram como estavam."
+            log_warning "Os plugins zsh-autosuggestions e zsh-syntax-highlighting só ligam se estiverem na sua lista plugins=(...)."
+        fi
     fi
 
-    log_success "ZSH + Oh My Zsh configurados (tema: duellj)."
+    log_success "ZSH + Oh My Zsh configurados."
 }
 
 install_node() {

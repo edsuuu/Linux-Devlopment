@@ -117,9 +117,14 @@ run_setup 0 full-1 \
     'Entrando no ZSH=>exit 0\r'
 check_clean_transcript
 check_machine
-BEFORE="$(fingerprint)"
+check "tema e plugins do script no .zshrc" test 2 -eq \
+    "$(grep -cxE 'ZSH_THEME="duellj"|plugins=\(git zsh-autosuggestions zsh-syntax-highlighting\)' ~/.zshrc)"
 
-# Estado que a segunda execução tem que respeitar (dono dos projetos) e consertar (link antigo).
+# Estado que a segunda execução tem que respeitar (.zshrc personalizado, que é um link, e dono dos projetos) e consertar (link antigo).
+sed -i -e 's/^ZSH_THEME=.*/ZSH_THEME="agnoster"/' -e 's/^plugins=.*/plugins=(\n  git\n  docker\n)/' ~/.zshrc
+mv ~/.zshrc ~/zshrc-pessoal
+ln -s ~/zshrc-pessoal ~/.zshrc
+BEFORE="$(fingerprint)"
 sudo install -d -g www-data /var/www/projects/demo
 ln -sfn /etc/nginx/sites-available ~/configs
 
@@ -133,6 +138,10 @@ run_setup 0 full-2 \
 check_clean_transcript
 check_machine
 check "segunda execução não muda os arquivos de configuração" test "$BEFORE" = "$(fingerprint)"
+check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
+check "o .zshrc continua sendo um link" test -L ~/.zshrc
+check "o .zshrc não tem erro de sintaxe" zsh -n ~/.zshrc
+check "o script avisa que não mexeu no .zshrc" grep -q 'já estava personalizado' "$TRANSCRIPT"
 check "segunda execução não muda o dono dos projetos" test "$(stat -c %G /var/www/projects/demo)" = www-data
 
 echo "== $FAILURES falha(s)"

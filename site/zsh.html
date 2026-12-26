@@ -81,10 +81,11 @@ git clone --depth=1 https://github.com/zsh-users/zsh-syntax-highlighting.git "$Z
 <h2 id="ativar" class="step">Ativar tema e plugins</h2>
 <div class="cb" data-label="zsh">
 <pre><code>sed -i 's/^ZSH_THEME=.*/ZSH_THEME="duellj"/' ~/.zshrc
-sed -i 's/^plugins=.*/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' ~/.zshrc
+sed -i 's/^plugins=(git)$/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' ~/.zshrc
 exec zsh</code></pre>
 </div>
-<p>Para mudar à mão, abra o arquivo com <code>nano ~/.zshrc</code> e deixe estas duas linhas assim. O syntax highlighting fica por último na lista.</p>
+<p>A segunda linha só troca a lista que o Oh My Zsh cria. Se a sua já tem outros plugins, acrescente os dois à mão.</p>
+<p>Para mudar à mão, abra o arquivo com <code>nano ~/.zshrc</code> e deixe tema e plugins assim. O syntax highlighting fica por último na lista.</p>
 <div class="cb" data-label="~/.zshrc">
 <pre><code>ZSH_THEME="duellj"
 plugins=(git zsh-autosuggestions zsh-syntax-highlighting)</code></pre>
