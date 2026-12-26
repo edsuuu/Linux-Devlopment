@@ -126,7 +126,7 @@ for (const name of PAGES) {
             for (let width = 768; width <= 1920; width += 32) {
                 await page.setViewportSize({ width, height: 900 });
                 const found = await page.locator('.content :is(p, li, dd) code').evaluateAll(codes => codes
-                    .filter(code => code.getClientRects().length > 1
+                    .filter(code => (code.getClientRects().length > 1 && !code.querySelector('wbr'))
                         || code.getBoundingClientRect().right > code.closest('p, li, dd').getBoundingClientRect().right + 1)
                     .map(code => code.textContent));
                 found.forEach(text => broken.add(`${width} px: ${text}`));
