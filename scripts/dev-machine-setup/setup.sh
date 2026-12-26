@@ -731,7 +731,7 @@ fi
 
 PHP_OPTIONS=()
 [[ -n "$CURRENT_PHP_VERSION" ]] && PHP_OPTIONS+=("Manter versão atual ($CURRENT_PHP_VERSION)")
-PHP_OPTIONS+=("PHP 8.5 (experimental/PPA)" "PHP 8.4 (estável)" "PHP 8.3 (recomendado)" "Pular instalação do PHP")
+PHP_OPTIONS+=("PHP 8.5 (suporte até 12/2029)" "PHP 8.4 (suporte até 12/2028)" "PHP 8.3 (recomendado, suporte até 12/2027)" "Pular instalação do PHP")
 
 select_arrow "Qual versão do PHP instalar?" "${PHP_OPTIONS[@]}"
 
@@ -754,11 +754,11 @@ fi
 export PHP_VERSION
 
 select_arrow "Qual versão do Node.js instalar?" \
-    "Node 25" \
-    "Node 24  (LTS atual - recomendado)" \
-    "Node 23" \
-    "Node 22  (LTS ativo)" \
-    "Node 20  (LTS manutenção)"
+    "Node 25  (sem suporte desde 06/2026)" \
+    "Node 24  (LTS até 04/2028 - recomendado)" \
+    "Node 23  (sem suporte desde 06/2025)" \
+    "Node 22  (LTS até 04/2027)" \
+    "Node 20  (sem suporte desde 04/2026)"
 
 case $ARROW_REPLY in
     0) NODE_VERSION="25" ;;
