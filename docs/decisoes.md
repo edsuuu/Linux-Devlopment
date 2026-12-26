@@ -190,7 +190,7 @@ Fotos olhadas: as 7 páginas em 320, 768, 1440 e 1920 px, nos dois temas, no Chr
 | Defeito | Correção |
 |---|---|
 | O comando de instalação aparecia cortado em toda largura; em 320 px só dava para ler o começo | Comando de uma linha quebra e aparece inteiro. Bloco de várias linhas continua com rolagem, porque a quebra confundiria onde cada linha termina |
-| A quebra deixava um `-` sozinho no fim da linha, ou um `)` sozinho na última | `line-break: anywhere`, como o terminal faz, e `text-wrap: balance` |
+| A quebra deixava um `-` sozinho no fim da linha, ou um `)` sozinho na última | `line-break: anywhere`, como o terminal faz, e `text-wrap: balance`. Hoje só abaixo de 768 px (seção 14) |
 | Itens de duas linhas do índice lateral grudavam no vizinho | Mais espaço entre os itens |
 | `nginx -t`, `npm ci` e `php -v` partiam no meio da frase no computador | Não quebram de 768 px para cima |
 | Caminho comprido partia no meio de um nome em 320 px | Ponto de quebra depois da barra. O texto copiado não muda |
@@ -204,3 +204,18 @@ No run 51879457753, 11 dos 12 jobs passaram e `dev-setup (ubuntu:24.04, no-zsh)`
 Fontes das pendências novas: aviso de fim de suporte e notas da versão 8.0 em mysql.com; `Release/schedule.json` do nodejs; API do Docker Hub, que responde 404 para `minio/minio`; repositório `minio/minio` no GitHub, arquivado.
 
 A lista do que não foi testado está em [pendencias.md](pendencias.md).
+
+## 14. Correções da revisão
+
+Runs de referência, todos os jobs verdes: `scripts.yml` [51880679219](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51880679219) e `site.yml` [51881044547](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51881044547).
+
+| Defeito | Correção | Prova |
+|---|---|---|
+| Toda execução com ZSH reescrevia tema e plugins no `~/.zshrc`; com `plugins` em várias linhas, o arquivo ficava com erro de sintaxe | O `sed` só troca os valores que o Oh My Zsh grava ao instalar, e o script avisa quando não mexeu. `--follow-symlinks`, porque o `sed -i` trocaria por arquivo comum um `.zshrc` que é link | `dev.sh full` nas três distros: a segunda execução encontra outro tema, plugins em várias linhas e o `.zshrc` como link; o hash não muda e `zsh -n` passa |
+| O setup do servidor sobrescrevia um site do Nginx com o nome do projeto | Com domínio informado, para com código 1 antes de criar qualquer pasta | `deploy.sh clean`: arquivo em `sites-available`, link quebrado em `sites-enabled`, e o mesmo nome sem domínio |
+| Falha no Debian 12 não reprovava o workflow | Sem `continue-on-error` | os dois jobs de Debian passam |
+| Comando partia no meio da palavra em tela larga | De 768 px para cima, quebra só depois de espaço ou de barra | `site.spec.js`, de 768 a 1920 px de 32 em 32, nos três navegadores |
+
+A quebra normal do CSS não bastou na última linha: o Chromium partia `curl -` / `fsSL` e `ins` / `tall.sh` ([run 51880679213](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51880679213)). Por isso o `app.js` marca os pontos de quebra com `<wbr>`. O texto copiado não muda.
+
+O guia do ZSH tinha o mesmo `sed` nos plugins e ganhou a mesma trava. O do tema ficou: ali a pessoa escolhe o tema de propósito.

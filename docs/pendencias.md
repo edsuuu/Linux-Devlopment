@@ -11,6 +11,7 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **D2, lista de repositório** (PHP, Nginx, Docker) sai de `/etc/apt/sources.list.d` se o `apt-get update` falhar logo depois de ela entrar, para não travar os próximos passos.
 - **D3, apt sem perguntas.** Num pacote atualizado, arquivo de configuração alterado à mão é mantido.
 - **D4, ZSH.** Quem respondeu "Não" e não tem zsh termina no shell de sempre, com uma mensagem e código 0.
+- **ZSH, tema e plugins.** Só os valores que o Oh My Zsh grava ao instalar (`robbyrussell` e `plugins=(git)`) viram `duellj` e os dois plugins. Antes toda execução reescrevia as duas linhas, apagava a escolha da pessoa e, com `plugins` em várias linhas, deixava o `~/.zshrc` com erro de sintaxe. Quem já tinha outra lista recebe um aviso e liga os plugins à mão.
 - **D5, Ctrl+C sai do script** (código 130). Antes só pulava o passo atual. Um `apt-get` que já estava rodando termina sozinho em segundo plano.
 - **D6, `~/configs`** aponta para `/etc/nginx/sites-available` se a pasta existe, senão para `/etc/nginx/conf.d`. O link quebrado de uma execução antiga é refeito.
 - **D8, `/var/www/projects`.** Só a própria pasta tem o dono ajustado. O que está dentro não muda mais.
@@ -23,6 +24,7 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **S2, Apache que já estava no servidor fica.** Antes era removido com `purge`, junto com `/etc/apache2`. Agora o script avisa e não toca nele. Consequência: com o Apache na porta 80 o Nginx é instalado mas não sobe, e o script diz o comando para trocar um pelo outro. Apache que vier só como dependência do PHP continua sendo removido.
 - **S3, config de Nginx recusada** pelo `nginx -t` não fica habilitada: o link sai de `sites-enabled`, o arquivo continua em `sites-available` e o erro do Nginx aparece na tela. O script segue e termina com código 0.
 - **S5, respostas validadas.** Nome de projeto, repositório, branch e domínio com caractere fora do esperado param o script com código 1, antes de criar qualquer pasta. Nome de projeto: só letras, números, ponto, hífen e sublinhado, começando por letra ou número. Mais de um domínio, separado por espaço, continua valendo.
+- **Projeto com o mesmo nome de um site do Nginx.** Se foi informado um domínio e já existe `/etc/nginx/sites-available/<projeto>` ou `/etc/nginx/sites-enabled/<projeto>`, o script para com código 1 antes de criar qualquer pasta. Antes o arquivo era sobrescrito sem cópia. Sem domínio o projeto é criado e o Nginx não é tocado.
 - **S7, Nginx sem `sites-available`** (o pacote do nginx.org): o script avisa e pula a config do site. Antes abortava no meio.
 - **S10, `git` e `openssh-client`** entram nas dependências base, porque os próprios scripts usam os dois.
 - **T1, deploy que falha** antes da troca do `current` apaga a pasta da própria release. Para investigar, o que resta é a saída do terminal e o `laravel.log`. Uma migration que já rodou não é desfeita.
@@ -59,8 +61,7 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 
 ### Scripts de servidor
 
-- **Projeto com o mesmo nome de um site do Nginx.** O `setup.sh` escreve em `/etc/nginx/sites-available/<projeto>` sem olhar se já existe um arquivo lá. Um site feito à mão com esse nome é sobrescrito. Sugestão: parar com erro.
-- **Setup que para no meio** não pode ser retomado com o mesmo nome: a pasta já existe e o nome é recusado. É a regra atual, mantida. Até decidir, a saída é apagar a pasta do projeto que ficou pela metade.
+- **Setup que para no meio** não pode ser retomado com o mesmo nome: a pasta já existe e o nome é recusado. É a regra atual, mantida. Até decidir, a saída é apagar a pasta do projeto que ficou pela metade e, se já tiver sido criada, a config dele em `sites-available` e `sites-enabled`.
 - **pnpm deixa `node_modules` na release.** O ramo npm do deploy apaga a pasta depois do build, o ramo pnpm não. São três releases guardadas, cada uma com a sua. Pode ser de propósito, para projeto com SSR.
 - **Arquivo criado pelo php-fpm** em `shared/storage` nasce sem escrita para o grupo, então o usuário do deploy pode não conseguir limpar cache ou escrever no mesmo log. Visto só por leitura. Resolver exige mexer no serviço do php-fpm (`UMask=0002`).
 - **`unzip`** não é instalado no servidor. O Composer funciona sem ele, mas avisa que perde a permissão de execução dos arquivos dos pacotes.
