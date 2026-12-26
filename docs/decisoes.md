@@ -175,3 +175,30 @@ Do `.md` antigo do Nginx não vieram: `text/js` e `application/x-javascript` (no
 Defeitos que os testes acharam na página nova, já corrigidos: o espaço à direita do bloco mudava com o `tabindex` e realimentava o `ResizeObserver` (só o WebKit acusou), e copiar dois blocos seguidos apagava o aviso do segundo para o leitor de tela.
 
 Não provado: emissão e renovação de certificado (precisam de domínio público), o guia de SSH, os comandos de apagar tudo do Docker, as linhas de PowerShell e o Pages de verdade, que só publica da `main`.
+
+## 13. Fechamento: resultado da etapa 5
+
+Runs de referência, todos os jobs verdes:
+
+- `site.yml`: [51878819473](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51878819473), no commit `3c43aac`, o último que mexe na página ou nos testes dela.
+- `scripts.yml`: [51877237682](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51877237682), no commit `21b824c`. Depois dele nada mudou em `scripts/`, `tests/scripts/` nem no compose.
+
+Um commit não consegue citar o número do próprio run, que só existe depois do push. Os do último commit saem com `gh run list -R edsuuu/Linux-Devlopment -b work/redesign`. O `scripts.yml` só dispara sozinho quando os scripts mudam; para os outros commits ele roda com `gh workflow run scripts.yml --ref work/redesign`.
+
+Fotos olhadas: as 7 páginas em 320, 768, 1440 e 1920 px, nos dois temas, no Chromium, no Firefox e no WebKit. O que apareceu e foi corrigido:
+
+| Defeito | Correção |
+|---|---|
+| O comando de instalação aparecia cortado em toda largura; em 320 px só dava para ler o começo | Comando de uma linha quebra e aparece inteiro. Bloco de várias linhas continua com rolagem, porque a quebra confundiria onde cada linha termina |
+| A quebra deixava um `-` sozinho no fim da linha, ou um `)` sozinho na última | `line-break: anywhere`, como o terminal faz, e `text-wrap: balance` |
+| Itens de duas linhas do índice lateral grudavam no vizinho | Mais espaço entre os itens |
+| `nginx -t`, `npm ci` e `php -v` partiam no meio da frase no computador | Não quebram de 768 px para cima |
+| Caminho comprido partia no meio de um nome em 320 px | Ponto de quebra depois da barra. O texto copiado não muda |
+
+O teste "comando de uma linha aparece inteiro em 320 px" cobre o primeiro item em cada página.
+
+O run 51878166422 ficou vermelho por um erro 503 passageiro do GitHub ao baixar o instalador do Oh My Zsh. O teste do guia agora tenta de novo; o comando da página não mudou.
+
+Fontes das pendências novas: aviso de fim de suporte e notas da versão 8.0 em mysql.com; `Release/schedule.json` do nodejs; API do Docker Hub, que responde 404 para `minio/minio`; repositório `minio/minio` no GitHub, arquivado.
+
+A lista do que não foi testado está em [pendencias.md](pendencias.md).
