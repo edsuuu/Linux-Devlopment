@@ -361,7 +361,7 @@ install_php() {
 
     local version="$PHP_VERSION"
     if [[ "$version" == "keep" ]]; then
-        version=$(php -v | head -n 1 | cut -d " " -f 2 | cut -d "." -f 1,2)
+        version="$CURRENT_PHP_VERSION"
         log_info "Mantendo versão atual do PHP: $version"
     else
         log_info "Configurando PHP ${version}..."
@@ -416,16 +416,31 @@ install_php() {
         fi
     done
 
+    install_composer() {
+        local installer expected_hash
+        installer="$(mktemp)"
+        expected_hash="$(curl -fsSL https://composer.github.io/installer.sig)"
+        curl -fsSL https://getcomposer.org/installer -o "$installer"
+
+        if ! echo "$expected_hash  $installer" | sha384sum --check --status; then
+            echo "O hash do instalador do Composer não confere. Nada foi executado."
+            rm -f "$installer"
+            return 1
+        fi
+
+        sudo php "$installer" --install-dir=/usr/local/bin --filename=composer
+        rm -f "$installer"
+    }
+
     if ! command -v composer &>/dev/null; then
-        run_silent "Instalando Composer" \
-            bash -c 'curl -sS https://getcomposer.org/installer | sudo php -- --install-dir=/usr/local/bin --filename=composer'
+        run_silent "Instalando Composer" install_composer
     fi
 
     if ! command -v laravel &>/dev/null; then
         export PATH="/usr/local/bin:$PATH"
 
         run_silent "Instalando Laravel Installer" \
-            composer global require laravel/installer --quiet
+            composer global require laravel/installer --no-interaction
 
         local composer_bin; composer_bin=$(composer global config bin-dir --absolute 2>/dev/null || echo "$HOME/.composer/vendor/bin")
         local path_snippet="export PATH=\"\$PATH:${composer_bin}\""
@@ -691,7 +706,7 @@ export WEB_SERVER
 
 CURRENT_PHP_VERSION=""
 if command -v php &>/dev/null; then
-    CURRENT_PHP_VERSION=$(php -v | head -n 1 | cut -d " " -f 2 | cut -d "." -f 1,2)
+    CURRENT_PHP_VERSION="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
     log_info "PHP $CURRENT_PHP_VERSION detectado no sistema."
 fi
 
