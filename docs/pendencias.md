@@ -39,11 +39,46 @@ Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma có
 
 ## Para o dono decidir
 
-- **C2, MinIO não sobe para ninguém.** A imagem `minio/minio` saiu do Docker Hub e o projeto parou de publicar binários e imagens da versão aberta. O compose continua com ela, porque a troca é escolha do dono: imagem mantida por terceiros (`pgsty/minio`, `chainguard/minio`, `alpine/minio`), outro servidor S3, ou tirar do compose.
-- **Node 26**, o LTS ativo, não está no menu. Node 20, 23 e 25, sem suporte, continuam nele.
+### Docker (`docs/docker-compose.yml`)
+
+- **C2, MinIO não sobe para ninguém.** A imagem `minio/minio` saiu do Docker Hub (a API responde 404) e o repositório oficial está arquivado, com o aviso "no longer maintained" e sem binários prontos da versão aberta. O compose continua com ela, porque a troca é escolha do dono: imagem mantida por terceiros (`pgsty/minio`, `chainguard/minio`; a `alpine/minio` não é atualizada desde 10/2025), outro servidor S3, ou tirar do compose.
+- **`mysql:8.0` sem suporte.** A 8.0.46, de abril de 2026, foi a última. A MySQL recomenda ir para a 8.4 ou a 9.7, as duas LTS. Trocar a imagem atualiza os dados do volume na primeira subida e não tem volta: exporte um dump antes.
+- **Postgres** voltar ou não ao compose. O arquivo só tinha o volume dele, sem o serviço, e a página antiga dizia que ele vinha junto. O volume saiu, a página diz que o serviço não vem e os comandos de Postgres do guia ficaram.
+- **Portas abertas para a rede.** As portas do compose valem em todas as interfaces, com senha de exemplo (`root`). Quem estiver na mesma rede entra no banco. Sugestão: `127.0.0.1:3306:3306`, e o mesmo nas outras. A página avisa.
+
+### Versões nos menus
+
+- **Node sem suporte.** O 20, o 23 e o 25 não recebem mais correção e continuam no menu da máquina local, que abre no 25. O 26, o LTS ativo, não está nele.
+- **Menus diferentes.** A máquina local oferece 25, 24, 23, 22 e 20. O servidor oferece 26, 24, 22 e 20 e abre no 24. Sugestão: 26, 24 e 22 nos dois.
 - **PHP 8.3** continua com o rótulo "recomendado", mas só recebe correção de segurança. O 8.5 é o que tem suporte por mais tempo dos três.
-- **Projeto com o mesmo nome de um site do Nginx.** O `setup.sh` do servidor escreve em `/etc/nginx/sites-available/<projeto>` sem olhar se já existe um arquivo lá. Um site feito à mão com esse nome é sobrescrito. Sugestão: parar com erro.
-- **Setup que para no meio** não pode ser retomado: a pasta já existe e o nome é recusado. É a regra atual, mantida.
+
+### Script de máquina local
+
+- **`dnf`, `pacman` e `zypper`** são detectados, mas o script só funciona com `apt`: os nomes dos pacotes e os repositórios são de Debian e Ubuntu. Tirar a detecção ou completar o suporte. A página e o README já dizem que precisa de `apt`.
+- **Nginx e PHP-FPM com usuários diferentes.** O Nginx do nginx.org roda como `nginx`, e o socket do php-fpm é do `www-data`. Um site PHP nessa máquina responde 502 até o `nginx` entrar no grupo `www-data` ou o `user` do `nginx.conf` mudar. Visto só por leitura.
+
+### Scripts de servidor
+
+- **Projeto com o mesmo nome de um site do Nginx.** O `setup.sh` escreve em `/etc/nginx/sites-available/<projeto>` sem olhar se já existe um arquivo lá. Um site feito à mão com esse nome é sobrescrito. Sugestão: parar com erro.
+- **Setup que para no meio** não pode ser retomado com o mesmo nome: a pasta já existe e o nome é recusado. É a regra atual, mantida. Até decidir, a saída é apagar a pasta do projeto que ficou pela metade.
+- **pnpm deixa `node_modules` na release.** O ramo npm do deploy apaga a pasta depois do build, o ramo pnpm não. São três releases guardadas, cada uma com a sua. Pode ser de propósito, para projeto com SSR.
 - **Arquivo criado pelo php-fpm** em `shared/storage` nasce sem escrita para o grupo, então o usuário do deploy pode não conseguir limpar cache ou escrever no mesmo log. Visto só por leitura. Resolver exige mexer no serviço do php-fpm (`UMask=0002`).
 - **`unzip`** não é instalado no servidor. O Composer funciona sem ele, mas avisa que perde a permissão de execução dos arquivos dos pacotes.
+
+### Página
+
 - **HSTS com subdomínios.** O guia do Nginx manda o navegador usar só HTTPS por dois anos, também nos subdomínios. Foi mantido, com aviso na página.
+- **Navegador anterior a 2024** não entende `light-dark()` nem `popover`: a página perde as cores do tema e o menu do celular. O texto continua legível.
+
+### Repositório
+
+- **`settings.json` na raiz** é configuração do VS Code, não é usado por nada aqui e é publicado no Pages. Sugestão: apagar.
+- **E-mail pessoal** no campo de autor de 36 commits antigos da `main`. Tirar exige reescrever o histórico e forçar o envio, e quem já clonou continua com a cópia. Os commits novos usam o endereço `noreply` do GitHub.
+
+## Não testado
+
+- Certificado: emissão e renovação, que precisam de um domínio público.
+- Guia de SSH, comandos de PowerShell, instalação do Docker pela página e os comandos de apagar tudo do Docker.
+- Máquina local: WSL, Apache, PHP 8.5 e 8.3, Node diferente do 24, hash errado do Composer e arquivo de configuração alterado à mão durante o `apt-get upgrade`.
+- Servidor: Debian, `sudo` com senha, projeto com `pnpm-lock.yaml`, clone por SSH, hash errado do Composer e Apache vindo como dependência do PHP.
+- O Pages de verdade, que só publica da `main`. O CI prova o build do Jekyll.
