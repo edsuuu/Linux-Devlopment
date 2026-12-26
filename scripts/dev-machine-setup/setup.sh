@@ -394,9 +394,9 @@ install_php() {
 
                 local keyring="/usr/share/keyrings/ondrej-php.gpg"
                 sudo rm -f "$keyring"
-                sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x4F4EA0AAE5267A6C" \
+                sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xB8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6" \
                     | sudo gpg --batch --yes --dearmor -o "$keyring" 2>/dev/null || \
-                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 4F4EA0AAE5267A6C
+                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6
 
                 add_apt_repo php "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main"
             elif [[ "$OS_ID" == "debian" ]]; then
