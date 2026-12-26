@@ -117,6 +117,23 @@ for (const name of PAGES) {
             expect([...broken]).toEqual([]);
         });
 
+        test('código no meio do texto não quebra nem passa da coluna de 768 px para cima', async ({ page }) => {
+            await page.setViewportSize({ width: 768, height: 900 });
+            await page.goto(`/${name}.html`);
+            await page.evaluate(() => document.fonts.ready);
+
+            const broken = new Set();
+            for (let width = 768; width <= 1920; width += 32) {
+                await page.setViewportSize({ width, height: 900 });
+                const found = await page.locator('.content :is(p, li, dd) code').evaluateAll(codes => codes
+                    .filter(code => code.getClientRects().length > 1
+                        || code.getBoundingClientRect().right > code.closest('p, li, dd').getBoundingClientRect().right + 1)
+                    .map(code => code.textContent));
+                found.forEach(text => broken.add(`${width} px: ${text}`));
+            }
+            expect([...broken]).toEqual([]);
+        });
+
         test('alvos de toque com 44 px', async ({ page }) => {
             for (const viewport of [{ width: 320, height: 800 }, desktop]) {
                 await page.setViewportSize(viewport);
