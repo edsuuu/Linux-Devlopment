@@ -29,7 +29,7 @@ spin() {
     LOG="$(mktemp)"
     "$@" > "$LOG" 2>&1 &
     local PID=$!
-    local FRAMES='|/-\' I=0
+    local FRAMES="|/-\\" I=0
     while kill -0 "$PID" 2> /dev/null; do
         printf "\r${CYAN}[....]${RESET} %s %s" "$MSG" "${FRAMES:$((I++ % 4)):1}"
         sleep 0.2
@@ -74,8 +74,8 @@ select_arrow() {
             IFS= read -rsn1 -t 0.1 K2 < /dev/tty || true
             IFS= read -rsn1 -t 0.1 K3 < /dev/tty || true
             case "${K2}${K3}" in
-                '[A') [ "$SELECTED" -gt 0 ] && SELECTED=$((SELECTED - 1)) || true ;;
-                '[B') [ "$SELECTED" -lt $((COUNT - 1)) ] && SELECTED=$((SELECTED + 1)) || true ;;
+                '[A') if [ "$SELECTED" -gt 0 ]; then SELECTED=$((SELECTED - 1)); fi ;;
+                '[B') if [ "$SELECTED" -lt $((COUNT - 1)) ]; then SELECTED=$((SELECTED + 1)); fi ;;
             esac
         elif [ -z "$K1" ]; then
             break
@@ -307,3 +307,4 @@ sed -e "s|{{PROJECT}}|$PROJECT|g" \
 chmod +x "$DEPLOY_SCRIPT"
 
 log_info "gerado $DEPLOY_SCRIPT — rode-o a cada release"
+    trap 'rm -f "$TEMPLATE"' EXIT
