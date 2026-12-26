@@ -387,20 +387,8 @@ install_php() {
         log_info "Configurando PHP ${version}..."
 
         setup_repo() {
-            if [[ "$OS_ID" == "ubuntu" ]]; then
-                log_info "Configurando PPA Ondrej para Ubuntu..."
-                apt_get update >/dev/null
-                apt_get install -y ca-certificates curl gnupg >/dev/null
-
-                local keyring="/usr/share/keyrings/ondrej-php.gpg"
-                sudo rm -f "$keyring"
-                sudo curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xB8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6" \
-                    | sudo gpg --batch --yes --dearmor -o "$keyring" 2>/dev/null || \
-                    sudo gpg --batch --no-default-keyring --keyring "$keyring" --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys B8DC7E53946656EFBCE4C1DD71DAEAAB4AD4CAB6
-
-                add_apt_repo php "deb [signed-by=${keyring}] https://ppa.launchpadcontent.net/ondrej/php/ubuntu ${OS_CODENAME} main"
-            elif [[ "$OS_ID" == "debian" ]]; then
-                log_info "Configurando Repositório Sury para Debian..."
+            if [[ "$OS_ID" == "ubuntu" || "$OS_ID" == "debian" ]]; then
+                log_info "Configurando repositório Sury..."
                 apt_get update >/dev/null
                 apt_get install -y lsb-release ca-certificates apt-transport-https curl >/dev/null
 
