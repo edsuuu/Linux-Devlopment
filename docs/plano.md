@@ -331,7 +331,7 @@ Arquivos: `README.md`, `docs/pendencias.md`, `docs/decisoes.md`, `.gitignore` (n
   - deploy interrompido no `setup.sh` não pode ser retomado com o mesmo nome;
   - o ramo pnpm do deploy não apaga `node_modules`, o ramo npm apaga;
   - fontes ainda vêm do Google Fonts (sugestão: hospedar junto).
-- Varredura final no diff da branch: `git diff main...work/redesign | grep -nE '/Users/|@gmail|BEGIN |ghp_'` sem resultado.
+- Varredura final no diff da branch (`git diff main...work/redesign`): nenhum caminho da pasta pessoal do Mac, e-mail, nome completo, chave ou token.
 
 Prova: os dois workflows verdes no último commit da branch, com o número de cada run em `docs/decisoes.md`; `git status` limpo; `git log main..work/redesign --format='%an %ae %s'` só com a identidade do projeto e mensagens de uma linha.
 
