@@ -68,17 +68,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['24', '26']
+        include:
+          - { scenario: clean, node: '24', user: dev }
+          - { scenario: clean, node: '26', user: dev }
+          - { scenario: existing, node: '24', user: root }
     env:
+      SCENARIO: ${{ matrix.scenario }}
       NODE_VERSION: ${{ matrix.node }}
+      MACHINE_USER: ${{ matrix.user }}
     steps:
       - uses: actions/checkout@v7
       - name: Sobe a máquina limpa
         run: tests/scripts/machine.sh ubuntu:24.04
-      - name: Roda o script de servidor
-        run: docker exec -e TERM=xterm machine su - dev -c "bash /repo/tests/scripts/deploy.sh $NODE_VERSION /out" | tee out/checks.txt
+      - name: Roda os scripts de servidor
+        run: docker exec -e TERM=xterm machine su - "$MACHINE_USER" -c "bash /repo/tests/scripts/deploy.sh $SCENARIO $NODE_VERSION /out" | tee out/checks.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: deploy-node-${{ matrix.node }}
+          name: deploy-${{ matrix.scenario }}-node-${{ matrix.node }}
           path: out
