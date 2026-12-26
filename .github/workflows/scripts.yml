@@ -23,22 +23,17 @@ defaults:
 jobs:
   shellcheck:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [tests/scripts, scripts/dev-machine-setup, scripts/deploy]
     steps:
       - uses: actions/checkout@v7
-      - name: Bancada de teste
-        run: |
-          shellcheck -x tests/scripts/*.sh
-          python3 tests/scripts/drive.py
-      - name: Scripts do projeto
-        if: ${{ !cancelled() }}
-        run: |
-          shellcheck -x scripts/dev-machine-setup/setup.sh scripts/deploy/setup.sh scripts/deploy/deploy.template.sh \
-            | tee shellcheck.txt
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: shellcheck
-          path: shellcheck.txt
+      - name: Driver de pseudo-terminal
+        if: matrix.folder == 'tests/scripts'
+        run: python3 tests/scripts/drive.py
+      - name: shellcheck
+        run: shellcheck -x ${{ matrix.folder }}/*.sh
 
   dev-setup:
     runs-on: ubuntu-24.04

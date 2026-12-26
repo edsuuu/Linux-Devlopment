@@ -8,8 +8,12 @@ set -uo pipefail
 SCENARIO="$1"
 OUTPUT_DIR="$2"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SETUP="$HERE/../../scripts/dev-machine-setup/setup.sh"
+ROOT="$(cd "$HERE/../.." && pwd)"
+SETUP="$ROOT/scripts/dev-machine-setup/setup.sh"
+TRANSCRIPT=""
 FAILURES=0
+
+export COMPOSE_URL="file://$ROOT/docs/docker-compose.yml"
 
 check() {
     local name="$1"
@@ -23,31 +27,45 @@ check() {
 }
 
 run_setup() {
-    local transcript="$OUTPUT_DIR/$1.log"
-    shift
-    python3 "$HERE/drive.py" "$transcript" "$SETUP" "$@"
+    local expected_code="$1"
+    TRANSCRIPT="$OUTPUT_DIR/$2.log"
+    shift 2
+    python3 "$HERE/drive.py" "$TRANSCRIPT" "$SETUP" "$@"
     local code=$?
-    check "script sai com 0 (saiu com $code)" test "$code" -eq 0
-    grep -nE '\[ERROR\]|Falha|Atenção manual|: not found|command not found' "$transcript"
+    check "script sai com $expected_code (saiu com $code)" test "$code" -eq "$expected_code"
+}
+
+check_clean_transcript() {
+    grep -nE '\[ERROR\]|Falha:|Atenção manual|: not found|command not found' "$TRANSCRIPT"
     check "transcrição sem erro" test $? -eq 1
 }
 
 check_docker() {
-    # O script esconde o motivo quando um container não sobe; aqui ele aparece.
-    sudo docker compose -f ~/database/docker-compose.yml up -d 2>&1 | grep -i error
-    check "os três containers no ar" bash -c \
-        'test "$(sudo docker compose -f ~/database/docker-compose.yml ps --services --status running | wc -l)" -eq 3'
+    local running
+    running="$(sudo docker compose -f ~/database/docker-compose.yml ps --services --status running)"
+    check "MySQL no ar" grep -qx mysql <<< "$running"
+    check "Mailpit no ar" grep -qx mailpit <<< "$running"
+
+    if grep -qx minio <<< "$running"; then
+        echo "OK     MinIO no ar"
+        return
+    fi
+    # Defeito C2: a imagem saiu do Docker Hub e a troca é escolha do dono.
+    echo "PENDENTE  MinIO fora do ar"
+    sudo docker compose -f ~/database/docker-compose.yml up -d minio 2>&1 | tail -n 1
+    check "o script avisa que só o MinIO não subiu" grep -q 'estes containers não subiram: minio$' "$TRANSCRIPT"
 }
 
 check_machine() {
-    check "PHP 8.4" bash -c 'php -v | grep -q "^PHP 8\.4"'
+    check "PHP 8.4" bash -c 'php -v | grep "^PHP 8\.4"'
     check "Composer" composer --version
     check "Laravel Installer no terminal" zsh -ic 'laravel --version'
-    check "Node 24 no terminal" zsh -ic 'node -v | grep -q "^v24\."'
+    check "Node 24 no terminal" zsh -ic 'node -v | grep "^v24\."'
     check "Nginx" sudo nginx -v
-    check "ZSH é o shell padrão" bash -c 'getent passwd dev | grep -q "/zsh$"'
-    check "~/projects resolve" test -e "$HOME/projects"
-    check "~/configs resolve" test -e "$HOME/configs"
+    check "Apache não veio junto com o PHP" bash -c '! dpkg -s apache2'
+    check "ZSH é o shell padrão" bash -c 'getent passwd dev | grep "/zsh$"'
+    check "~/projects é link que resolve" test -L "$HOME/projects" -a -e "$HOME/projects"
+    check "~/configs é link que resolve" test -L "$HOME/configs" -a -e "$HOME/configs"
     check_docker
 }
 
@@ -56,43 +74,66 @@ fingerprint() {
 }
 
 if [ "$SCENARIO" = "no-zsh" ]; then
+    MENU_STEPS=(
+        '› Sim=>\x1b[B' '› Não=>\r'
+        '› Nginx=>\x1b[B' '› Apache=>\x1b[B' '› Nenhum=>\r'
+        '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\x1b[B' '› PHP 8.3=>\x1b[B' '› Pular=>\r'
+        '› Node 25=>\x1b[B' '› Node 24=>\r'
+    )
+
     echo "== ZSH não, sem servidor web, sem PHP"
-    run_setup no-zsh \
-        '› Sim=>\x1b[B' '› Não=>\r' \
-        '› Nginx=>\x1b[B' '› Apache=>\x1b[B' '› Nenhum=>\r' \
-        '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\x1b[B' '› PHP 8.3=>\x1b[B' '› Pular=>\r' \
-        '› Node 25=>\x1b[B' '› Node 24=>\r' \
-        'E-mail: =>\r'
+    run_setup 0 no-zsh "${MENU_STEPS[@]}" 'E-mail: =>\r'
+    check_clean_transcript
     check "ZSH não foi instalado" bash -c '! command -v zsh'
     check_docker
+
+    echo "== um passo que falha não vira sucesso"
+    rm ~/database/docker-compose.yml
+    COMPOSE_URL="file:///nao-existe.yml" run_setup 1 broken "${MENU_STEPS[@]}" 'E-mail: =>\r'
+    check "o módulo é retentado" grep -q 'Retentando: docker' "$TRANSCRIPT"
+    check "o módulo aparece como falho no final" grep -q 'Atenção manual necessária: docker$' "$TRANSCRIPT"
+    check "sem sucesso falso" bash -c '! grep -E "Docker pronto|Containers no ar" "$1"' _ "$TRANSCRIPT"
+
+    echo "== sem terminal"
+    check "sai com erro claro" bash -c \
+        '! setsid --wait bash "$1" < /dev/null > /tmp/no-tty.log 2>&1 && grep "precisa de um terminal" /tmp/no-tty.log' _ "$SETUP"
+
+    # Por último: o apt interrompido pode terminar em segundo plano.
+    echo "== Ctrl+C no meio de um passo"
+    run_setup 130 interrupted "${MENU_STEPS[@]}" 'Instalando pacotes básicos...=>\x03'
+    check "não segue para o próximo módulo" bash -c '! grep "Configurando NVM" "$1"' _ "$TRANSCRIPT"
+
     echo "== $FAILURES falha(s)"
     exit $((FAILURES > 0))
 fi
 
 echo "== primeira execução"
-run_setup full-1 \
+run_setup 0 full-1 \
     '› Sim=>\r' \
     '› Nginx=>\r' \
     '› PHP 8.5=>\x1b[B' '› PHP 8.4=>\r' \
     '› Node 25=>\x1b[B' '› Node 24=>\r' \
     'E-mail: =>ci@example.test\r' \
     'Entrando no ZSH=>exit 0\r'
+check_clean_transcript
 check_machine
 BEFORE="$(fingerprint)"
 
+# Estado que a segunda execução tem que respeitar (dono dos projetos) e consertar (link antigo).
+sudo install -d -g www-data /var/www/projects/demo
+ln -sfn /etc/nginx/sites-available ~/configs
+
 echo "== segunda execução"
-PHP_STEPS=('› PHP 8.5=>\x1b[B' '› PHP 8.4=>\r')
-if command -v php > /dev/null; then
-    PHP_STEPS=('› Manter versão atual=>\r')
-fi
-run_setup full-2 \
+run_setup 0 full-2 \
     '› Sim=>\r' \
     '› Nginx=>\r' \
-    "${PHP_STEPS[@]}" \
+    '› Manter versão atual=>\r' \
     '› Node 25=>\x1b[B' '› Node 24=>\r' \
     'Entrando no ZSH=>exit 0\r'
+check_clean_transcript
 check_machine
 check "segunda execução não muda os arquivos de configuração" test "$BEFORE" = "$(fingerprint)"
+check "segunda execução não muda o dono dos projetos" test "$(stat -c %G /var/www/projects/demo)" = www-data
 
 echo "== $FAILURES falha(s)"
 exit $((FAILURES > 0))
