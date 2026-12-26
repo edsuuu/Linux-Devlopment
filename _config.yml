@@ -1,0 +1,7 @@
+exclude:
+  - tests
+  - scripts
+  - docs/plano.md
+  - docs/decisoes.md
+  - docs/pendencias.md
+  - README.md
