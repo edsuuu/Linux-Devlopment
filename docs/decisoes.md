@@ -79,3 +79,25 @@ Para exercitar o que vem depois da linha 185, o `deploy.sh` do teste instala o `
 O shellcheck não achou nenhum erro, só dois avisos: SC2088 na linha 565 e SC2024 na 575 do script de máquina local. O resto é nível `info`; o SC2317 (código inalcançável) é falso, as funções são chamadas pelo nome.
 
 O que o CI não mostrou: nenhum travamento por pergunta escondida do apt (D3) nestas imagens. O D3 continua valendo para máquina com pacote alterado à mão ou com needrestart, que as imagens não trazem. A segunda execução não mudou `.zshrc`, `.bashrc`, `.ssh/config`, a chave nem a lista de repositórios.
+
+## 10. Script de máquina local: resultado da etapa 2
+
+Run de referência: [51870635742](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51870635742), commit `0cddf49`.
+
+- `ubuntu:24.04`, `ubuntu:22.04` e `debian:12` verdes nos dois roteiros (`full`, com duas execuções seguidas, e `no-zsh`). O shellcheck do script está limpo.
+- Ainda vermelho no mesmo run: os jobs do script de servidor (`deploy` e shellcheck de `scripts/deploy`), que são da etapa 3.
+- **MinIO continua fora do ar** (C2). O teste não o conta como falha: imprime `PENDENTE` com o erro do Docker e confere que o script avisou que só ele não subiu. Se a imagem voltar ou for trocada, a mesma conferência passa a mostrar `OK`.
+- O shellcheck virou uma matriz por pasta, para cada script ter o próprio resultado.
+
+Escolhas:
+
+- Cada módulo roda num subshell com `set -e` (`run_isolated`). Alternativa: `|| return 1` em cada linha, que alguém esquece na próxima mudança.
+- Container que não sobe é aviso com o nome e o motivo, não falha do módulo. Se fosse falha, todo mundo veria "Atenção manual necessária: docker" por causa do MinIO, mesmo com o resto certo.
+- O repositório novo do apt passa por uma função só (`add_apt_repo`), que tira a lista se o `apt-get update` falhar.
+- `nvm` fixo em `v0.42.0`. Para atualizar, trocar a versão em `install_nvm`.
+
+Além do fluxo normal, o CI prova: download que falha vira módulo falho com código 1; Ctrl+C sai com 130 sem seguir para o próximo módulo; sem terminal o script sai com erro claro; link antigo de `~/configs` é refeito; o grupo de um projeto que já existia não muda.
+
+Não provado: arquivo de configuração alterado à mão durante um `apt-get upgrade` (D3), hash errado do Composer (D10, só o caminho certo rodou), WSL e outras respostas dos menus (Apache, PHP 8.5 e 8.3, outros Nodes).
+
+Fontes: `Release/schedule.json` do projeto nodejs, `php.net/supported-versions.php`, página "How do I install Composer programmatically?" do getcomposer.org, `nginx.org/en/linux_packages.html` e a última versão publicada em `nvm-sh/nvm`.
