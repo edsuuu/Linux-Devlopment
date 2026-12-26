@@ -68,6 +68,15 @@ for (const name of PAGES) {
             }
         });
 
+        test('comando de uma linha aparece inteiro em 320 px', async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.goto(`/${name}.html`);
+            const cut = await page.locator('.cb pre').evaluateAll(blocks => blocks
+                .filter(pre => !pre.textContent.trim().includes('\n') && pre.scrollWidth > pre.clientWidth)
+                .map(pre => pre.textContent));
+            expect(cut).toEqual([]);
+        });
+
         test('alvos de toque com 44 px', async ({ page }) => {
             for (const viewport of [{ width: 320, height: 800 }, desktop]) {
                 await page.setViewportSize(viewport);

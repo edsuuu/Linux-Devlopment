@@ -348,6 +348,7 @@ main:focus {
 
 .content p {
     margin: 14px 0 0;
+    text-wrap: pretty;
 }
 
 .content :is(.cb, .note, .list) + p {
@@ -461,6 +462,13 @@ main:focus {
     line-height: 1.55;
     scrollbar-width: thin;
     scrollbar-color: var(--term-dim) transparent;
+}
+
+/* Comando de uma linha só quebra e aparece inteiro, como no terminal. */
+.cb.one-line pre {
+    padding-right: 16px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 /* O JS põe tabindex="0" só no bloco que rola para o lado. */
@@ -633,6 +641,11 @@ main:focus {
         margin-top: 28px;
     }
 
+    /* Sem isto, "nginx -t" quebra depois do hífen. */
+    .content :is(p, li) code {
+        white-space: nowrap;
+    }
+
     .cb pre {
         padding-bottom: 22px;
         font-size: 18px;
@@ -725,6 +738,7 @@ main:focus {
         display: flex;
         align-items: center;
         min-height: 44px;
+        padding-block: 10px;
         color: var(--text);
         text-decoration: none;
     }

@@ -62,6 +62,7 @@ function setupCodeBlocks() {
         });
 
         block.prepend(button);
+        block.classList.toggle('one-line', !code.textContent.includes('\n'));
 
         new ResizeObserver(() => {
             pre.tabIndex = pre.scrollWidth > pre.clientWidth ? 0 : -1;

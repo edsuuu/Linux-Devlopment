@@ -64,7 +64,7 @@ Código no GitHub
 
 <h2 id="config">Arquivo do site</h2>
 <p>Troque <code>seudominio.com.br</code> pelo seu domínio e <code>3000</code> pela porta da sua aplicação.</p>
-<div class="cb" data-label="/etc/nginx/sites-available/seudominio">
+<div class="cb" data-label="/etc/nginx/&#8203;sites-available/&#8203;seudominio">
 <pre><code>server {
   listen 80 default_server;
   server_name _;
@@ -160,7 +160,7 @@ server {
 sudo nginx -t
 sudo systemctl reload nginx</code></pre>
 </div>
-<p>O Nginx do repositório oficial (nginx.org), que o script de máquina local instala, não tem essas duas pastas. Nele, grave o arquivo em <code>/etc/nginx/conf.d/seudominio.conf</code> e pule a primeira linha.</p>
+<p>O Nginx do repositório oficial (nginx.org), que o script de máquina local instala, não tem essas duas pastas. Nele, grave o arquivo em <code>/etc/nginx/conf.d/<wbr>seudominio.conf</code> e pule a primeira linha.</p>
 
 <h2 id="http2">HTTP/2 do Nginx 1.25.1 em diante</h2>
 <p>A forma acima funciona em qualquer versão, mas nas novas o <code>nginx -t</code> avisa que ela está em desuso. Para tirar o aviso, troque as duas linhas do <code>listen 443</code> por estas três:</p>

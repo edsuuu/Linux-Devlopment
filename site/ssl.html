@@ -72,7 +72,7 @@ sudo ln -sf /snap/bin/certbot /usr/local/bin/certbot</code></pre>
 <div class="cb" data-label="bash">
 <pre><code>sudo certbot certonly --standalone -d seudominio.com.br --pre-hook "systemctl stop nginx" --post-hook "systemctl start nginx"</code></pre>
 </div>
-<p>Os arquivos ficam em <code>/etc/letsencrypt/live/seudominio.com.br/</code>. O próximo passo é a configuração do <a href="nginx.html">Nginx HTTPS</a>.</p>
+<p>Os arquivos ficam em <code>/etc/letsencrypt/live/<wbr>seudominio.com.br/</code>. O próximo passo é a configuração do <a href="nginx.html">Nginx HTTPS</a>.</p>
 
 <h2 id="renovacao" class="step">Testar a renovação</h2>
 <p>A renovação é automática: o pacote do Certbot traz um agendamento que renova antes de vencer. Os dois comandos de parar e ligar o Nginx ficam guardados e são usados também nela. Confira o agendamento e simule uma renovação:</p>
