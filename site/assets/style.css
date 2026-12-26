@@ -464,11 +464,11 @@ main:focus {
     scrollbar-color: var(--term-dim) transparent;
 }
 
-/* Comando de uma linha só quebra e aparece inteiro, como no terminal. */
+/* Comando de uma linha só aparece inteiro e quebra em qualquer letra, como no terminal: no hífen, um "-" sobraria sozinho. */
 .cb.one-line pre {
     padding-right: 16px;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    line-break: anywhere;
 }
 
 /* O JS põe tabindex="0" só no bloco que rola para o lado. */
