@@ -37,6 +37,17 @@ if [ ! -f "$PROJECT_DIR/shared/.env" ]; then
     cp .env.example "$PROJECT_DIR/shared/.env"
     chmod 600 "$PROJECT_DIR/shared/.env"
     log_warn "shared/.env criado a partir do .env.example — revise as credenciais (DB etc.) antes do app subir"
+# Release que falhou contaria como a mais nova na limpeza e tiraria uma boa do lugar.
+remove_failed_release() {
+    if [ "$(readlink "$PROJECT_DIR/current")" != "$RELEASE_DIR" ]; then
+        log_error "deploy interrompido — removendo a release $RELEASE, o current nao mudou"
+        rm -rf "$RELEASE_DIR"
+    fi
+}
+
+mkdir "$RELEASE_DIR"
+trap remove_failed_release EXIT
+
     log_warn "para testar sem MySQL: DB_CONNECTION=sqlite no shared/.env"
 fi
 
