@@ -244,6 +244,15 @@ if [ -d "$PROJECT_DIR" ]; then
     exit 1
 fi
 
+if [ -n "$DOMAIN" ]; then
+    for SITE in "/etc/nginx/sites-available/$PROJECT" "/etc/nginx/sites-enabled/$PROJECT"; do
+        if [ -e "$SITE" ] || [ -L "$SITE" ]; then
+            log_error "o nginx ja tem um site em $SITE — escolha outro nome, ou deixe o dominio vazio para nao mexer no nginx"
+            exit 1
+        fi
+    done
+fi
+
 log_info "criando estrutura em $PROJECT_DIR"
 $SUDO mkdir -p "$PROJECT_DIR"/{releases,shared/storage}
 $SUDO mkdir -p "$PROJECT_DIR"/shared/storage/{app/public,framework/{cache/data,sessions,testing,views},logs}

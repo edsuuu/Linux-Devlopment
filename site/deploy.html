@@ -109,7 +109,7 @@ Código no GitHub
 <dl class="list">
 <div>
 <dt>Nome</dt>
-<dd>Letras, números, ponto, hífen e sublinhado. Não pode repetir o de um projeto que já existe.</dd>
+<dd>Letras, números, ponto, hífen e sublinhado. Não pode repetir o de um projeto que já existe nem, com domínio, o de um site do Nginx.</dd>
 </div>
 <div>
 <dt>Repositório</dt>
@@ -173,7 +173,7 @@ Código no GitHub
 </div>
 
 <h2 id="nginx">Nginx do projeto</h2>
-<p>Com um domínio informado, o setup grava o arquivo abaixo em <code>/etc/nginx/sites-available/&lt;projeto&gt;</code>, habilita o site, testa com <code>nginx -t</code> e recarrega. Se o teste recusar, o site fica desabilitado e o erro aparece na tela.</p>
+<p>Com um domínio informado, o setup grava o arquivo abaixo em <code>/etc/nginx/sites-available/&lt;projeto&gt;</code>, habilita o site, testa com <code>nginx -t</code> e recarrega. Se o teste recusar, o site fica desabilitado e o erro aparece na tela. Se já existe um site com esse nome, o script para antes de criar qualquer coisa.</p>
 <p>Sem domínio, use este modelo à mão. Troque o domínio, o nome do projeto e o socket do PHP:</p>
 <div class="cb" data-label="/etc/nginx/&#8203;sites-available/&#8203;meuprojeto">
 <pre><code>server {

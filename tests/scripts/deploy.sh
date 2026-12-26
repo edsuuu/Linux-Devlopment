@@ -250,6 +250,22 @@ check "erro claro" grep -q 'dominio invalido' "$TRANSCRIPT"
 check "nenhum arquivo ou pasta novos" test "$CREATED_BEFORE" = "$(list_created)"
 check "nada em /var/www/x" test ! -e /var/www/x
 
+echo "== nome igual ao de um site do Nginx feito à mão"
+echo 'server { listen 8081; root /var/www/html; }' | as_root tee /etc/nginx/sites-available/loja > /dev/null
+as_root ln -s /nao-existe /etc/nginx/sites-enabled/loja2
+SITE_BEFORE="$(sha256sum /etc/nginx/sites-available/loja)"
+CREATED_BEFORE="$(list_created)"
+run_setup 1 site-available loja "$HOME/demo.git" '' loja.test "${PROJECT_STEPS[@]}"
+check "diz qual é o arquivo" grep -q 'ja tem um site em /etc/nginx/sites-available/loja' "$TRANSCRIPT"
+run_setup 1 site-enabled loja2 "$HOME/demo.git" '' loja2.test "${PROJECT_STEPS[@]}"
+check "diz qual é o arquivo" grep -q 'ja tem um site em /etc/nginx/sites-enabled/loja2' "$TRANSCRIPT"
+check "nenhum arquivo ou pasta novos" test "$CREATED_BEFORE" = "$(list_created)"
+as_root rm /etc/nginx/sites-enabled/loja2
+run_setup 0 site-no-domain loja "$HOME/demo.git" '' '' "${PROJECT_STEPS[@]}"
+check_project loja
+check "o site feito à mão não mudou" test "$SITE_BEFORE" = "$(sha256sum /etc/nginx/sites-available/loja)"
+check "o site feito à mão não foi habilitado" test ! -e /etc/nginx/sites-enabled/loja
+
 # Nome maior que o server_names_hash_bucket_size padrão: o nginx -t recusa.
 echo "== config que o Nginx recusa"
 run_setup 0 rejected-config demo3 "$HOME/demo.git" '' "$(printf 'a%.0s' {1..70}).test" "${PROJECT_STEPS[@]}"
