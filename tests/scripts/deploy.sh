@@ -142,8 +142,9 @@ list_created() {
 if [ "$SCENARIO" = "existing" ]; then
     echo "== servidor só com root, sem sudo, e com Apache no ar"
     export DEBIAN_FRONTEND=noninteractive
-    { apt-get install -y -qq apache2 && SUDO_FORCE_REMOVE=yes apt-get purge -y -qq sudo; } > /dev/null 2>&1
+    { apt-get install -y -qq apache2 nodejs npm && SUDO_FORCE_REMOVE=yes apt-get purge -y -qq sudo; } > /dev/null 2>&1
     check "Apache no ar antes" systemctl is-active apache2
+    check "Node 18 do Ubuntu antes" bash -c '/usr/bin/node -v | grep "^v18\." && test -x /usr/bin/npm'
     check "sudo não existe" bash -c '! command -v sudo'
     echo '# do dono' >> /etc/apache2/apache2.conf
     find /etc/apache2 -type f -exec sha256sum {} + > /tmp/apache-before
@@ -155,6 +156,8 @@ if [ "$SCENARIO" = "existing" ]; then
     check "Apache continua instalado" dpkg -s apache2
     check "Apache continua no ar" systemctl is-active apache2
     check "config do Apache não mudou" sha256sum --check --status /tmp/apache-before
+    check "o script explica por que não mantém o Node 18" grep -q 'o Node 18\..* e anterior ao 22' "$TRANSCRIPT"
+    check "não oferece manter o Node 18" bash -c '! grep "Manter a versao atual" "$1"' _ "$TRANSCRIPT"
     check "o script avisa do Apache" grep -q 'Apache ja estava nesta maquina' "$TRANSCRIPT"
 
     echo "== de novo, com tudo já instalado"

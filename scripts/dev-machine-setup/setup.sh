@@ -138,6 +138,17 @@ select_arrow() {
     ARROW_REPLY=$selected
 }
 
+# O mínimo é a versão mais antiga do menu: manter não pode deixar menos do que o script instalaria.
+can_keep() {
+    local tool="$1" version="${2#v}" minimum="$3"
+
+    [[ -n "$version" ]] || return 1
+    printf '%s\n' "$minimum" "$version" | sort -VC && return 0
+
+    log_warning "O ${tool} ${version} desta máquina é anterior ao ${minimum}, o mínimo deste script. Escolha uma das versões do menu."
+    return 1
+}
+
 detect_environment() {
     log_info "Detectando ambiente e distribuição..."
 
@@ -351,6 +362,14 @@ add_shell_paths() {
     done
 }
 
+# O nvm.sh não foi feito para rodar com set -eu, por isso o subshell.
+nvm_run() (
+    set +euo pipefail
+    # shellcheck disable=SC1091 # só existe depois da instalação do NVM
+    source "${NVM_DIR:-$HOME/.nvm}/nvm.sh" --no-use
+    nvm "$@"
+)
+
 install_node() {
     local version="${NODE_VERSION:-24}"
     log_info "Configurando NVM + Node.js ${version}..."
@@ -370,14 +389,6 @@ install_node() {
     add_shell_paths
 
     export NVM_DIR="$nvm_dir"
-
-    # O nvm.sh não foi feito para rodar com set -eu, por isso o subshell.
-    nvm_run() (
-        set +euo pipefail
-        # shellcheck disable=SC1091 # só existe depois da instalação do NVM
-        source "$NVM_DIR/nvm.sh" --no-use
-        nvm "$@"
-    )
 
     if nvm_run ls "$version" &>/dev/null; then
         log_info "Node.js ${version} já está instalado."
@@ -742,28 +753,18 @@ if command -v php &>/dev/null; then
     log_info "PHP $CURRENT_PHP_VERSION detectado no sistema."
 fi
 
-PHP_OPTIONS=()
-[[ -n "$CURRENT_PHP_VERSION" ]] && PHP_OPTIONS+=("Manter versão atual ($CURRENT_PHP_VERSION)")
-PHP_OPTIONS+=("PHP 8.5 (suporte até 12/2029)" "PHP 8.4 (suporte até 12/2028)" "PHP 8.3 (recomendado, suporte até 12/2027)" "Pular instalação do PHP")
+PHP_OPTIONS=("PHP 8.5 (suporte até 12/2029)" "PHP 8.4 (suporte até 12/2028)" "PHP 8.3 (recomendado, suporte até 12/2027)")
+PHP_VERSIONS=("8.5" "8.4" "8.3")
+
+if can_keep "PHP" "$CURRENT_PHP_VERSION" "${PHP_VERSIONS[-1]}"; then
+    PHP_OPTIONS=("Manter versão atual ($CURRENT_PHP_VERSION)" "${PHP_OPTIONS[@]}")
+    PHP_VERSIONS=("keep" "${PHP_VERSIONS[@]}")
+fi
+PHP_OPTIONS+=("Pular instalação do PHP")
+PHP_VERSIONS+=("skip")
 
 select_arrow "Qual versão do PHP instalar?" "${PHP_OPTIONS[@]}"
-
-if [[ -n "$CURRENT_PHP_VERSION" ]]; then
-    case $ARROW_REPLY in
-        0) PHP_VERSION="keep" ;;
-        1) PHP_VERSION="8.5" ;;
-        2) PHP_VERSION="8.4" ;;
-        3) PHP_VERSION="8.3" ;;
-        4) PHP_VERSION="skip" ;;
-    esac
-else
-    case $ARROW_REPLY in
-        0) PHP_VERSION="8.5" ;;
-        1) PHP_VERSION="8.4" ;;
-        2) PHP_VERSION="8.3" ;;
-        3) PHP_VERSION="skip" ;;
-    esac
-fi
+PHP_VERSION="${PHP_VERSIONS[$ARROW_REPLY]}"
 export PHP_VERSION
 
 NODE_OPTIONS=(
@@ -773,8 +774,10 @@ NODE_OPTIONS=(
 )
 NODE_VERSIONS=("26" "24" "22")
 
+# O padrão do NVM pode ser um apelido (lts/*, node, system): quem diz a versão é o próprio Node.
 CURRENT_NODE_VERSION="$(cat "${NVM_DIR:-$HOME/.nvm}/alias/default" 2>/dev/null || true)"
-if [[ -n "$CURRENT_NODE_VERSION" ]]; then
+INSTALLED_NODE_VERSION="$("$(nvm_run which default 2>/dev/null)" -v 2>/dev/null || true)"
+if can_keep "Node.js" "$INSTALLED_NODE_VERSION" "${NODE_VERSIONS[-1]}"; then
     NODE_OPTIONS=("Manter versão atual ($CURRENT_NODE_VERSION)" "${NODE_OPTIONS[@]}")
     NODE_VERSIONS=("$CURRENT_NODE_VERSION" "${NODE_VERSIONS[@]}")
 fi

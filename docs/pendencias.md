@@ -19,7 +19,8 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **Agente SSH.** O script não abre mais um `ssh-agent`. A chave tem o nome padrão e não tem senha, então o `ssh` a usa direto.
 - **D14, sem terminal** (cron, pipe) o script sai com erro claro em vez de morrer calado.
 - **D12, rótulos** de PHP e Node mostram até quando vai o suporte.
-- **Menu do Node só com as LTS em suporte**: 26, 24 e 22. Quem já tem uma versão padrão no NVM vê primeiro "Manter versão atual", que deixa o Node como está, mesmo que seja uma versão que saiu do menu.
+- **Menu do Node só com as LTS em suporte**: 26, 24 e 22. Quem já tem uma versão padrão no NVM vê primeiro "Manter versão atual", que deixa o Node como está.
+- **Manter só o que serve.** "Manter versão atual" aparece se o PHP for 8.3 ou mais novo e o Node for 22 ou mais novo, as versões mais antigas de cada menu. Abaixo disso o script diz o motivo e mostra só as versões para instalar. Quem precisa do PHP antigo escolhe "Pular instalação do PHP". O Node antigo continua no NVM, mas deixa de ser o padrão.
 - **ZSH que só instala na segunda tentativa** não deixa mais o terminal sem Node e sem Laravel. As linhas do NVM e do Composer são conferidas de novo depois das retentativas, quando o `~/.zshrc` já existe.
 
 ### Scripts de servidor (`scripts/deploy/setup.sh` e `scripts/deploy/deploy.template.sh`)
@@ -33,7 +34,7 @@ O que mudou de comportamento e o que espera uma decisão do dono. Os códigos (D
 - **T1, deploy que falha** antes da troca do `current` apaga a pasta da própria release. Para investigar, o que resta é a saída do terminal e o `laravel.log`. Uma migration que já rodou não é desfeita.
 - **T3, `umask 002` no deploy.** Todo arquivo que o deploy cria nasce com escrita para o grupo, inclusive o código da release.
 - **Nginx parado** não derruba mais o script no fim: vira aviso, e o script de deploy é gerado.
-- **Menu do Node** oferece 26, 24 e 22. Num servidor que já tem Node e npm em `/usr/bin`, a primeira opção é "Manter a versao atual", que não troca o repositório nem o pacote.
+- **Menu do Node** oferece 26, 24 e 22. Num servidor que já tem npm e Node 22 ou mais novo em `/usr/bin`, a primeira opção é "Manter a versao atual", que não troca o repositório nem o pacote. Com Node mais antigo, o script diz o motivo e mostra só as versões para instalar.
 
 Script de deploy já gerado em servidor antigo não muda sozinho: ele é uma cópia do modelo. Para receber T1, T2 e T3 precisa ser gerado de novo.
 

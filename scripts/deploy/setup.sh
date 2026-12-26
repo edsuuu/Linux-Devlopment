@@ -133,10 +133,16 @@ if [ "$MODE" -eq 0 ]; then
     NODE_OPTIONS=("Node 26  (LTS ate 04/2029)" "Node 24  (LTS ate 04/2028)" "Node 22  (LTS ate 04/2027)")
     NODE_VERSIONS=("26" "24" "22")
     NODE_SELECTED=1
-    if [ -x /usr/bin/npm ]; then
-        NODE_OPTIONS=("Manter a versao atual  ($(/usr/bin/node -v))" "${NODE_OPTIONS[@]}")
-        NODE_VERSIONS=("" "${NODE_VERSIONS[@]}")
-        NODE_SELECTED=0
+    if [ -x /usr/bin/npm ] && NODE_CURRENT="$(/usr/bin/node -v)"; then
+        # O minimo e a versao mais antiga do menu: manter nao pode deixar menos do que o script instalaria.
+        NODE_MINIMUM="${NODE_VERSIONS[-1]}"
+        if printf '%s\n' "$NODE_MINIMUM" "${NODE_CURRENT#v}" | sort -VC; then
+            NODE_OPTIONS=("Manter a versao atual  ($NODE_CURRENT)" "${NODE_OPTIONS[@]}")
+            NODE_VERSIONS=("" "${NODE_VERSIONS[@]}")
+            NODE_SELECTED=0
+        else
+            log_warn "o Node ${NODE_CURRENT#v} deste servidor e anterior ao $NODE_MINIMUM, o minimo deste script — escolha uma das versoes do menu"
+        fi
     fi
     select_arrow "$NODE_SELECTED" "Qual versao do Node.js?" "${NODE_OPTIONS[@]}"
     NODE_VERSION="${NODE_VERSIONS[$ARROW_REPLY]}"

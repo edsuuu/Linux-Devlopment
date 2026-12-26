@@ -167,20 +167,24 @@ ln -s ~/zshrc-pessoal ~/.zshrc
 BEFORE="$(fingerprint)"
 sudo install -d -g www-data /var/www/projects/demo
 ln -sfn /etc/nginx/sites-available ~/configs
-# Versão que saiu do menu: quem já a usa pode ficar nela.
+# Versão anterior ao mínimo do script: não pode ser mantida.
 zsh -ic 'nvm install 20 && nvm alias default 20' > /dev/null 2>&1
 
 REPEAT_STEPS=(
     '› Sim=>\r'
     '› Nginx=>\r'
-    '› Manter versão atual=>\r'
-    '› Manter versão atual (20)=>\r'
+    '› Manter versão atual (8.4)=>\r'
+    '› Manter versão atual (24)=>\r'
 )
 
-echo "== segunda execução"
-run_setup 0 full-2 "${REPEAT_STEPS[@]}" 'Entrando no ZSH=>exit 0\r'
+echo "== segunda execução, com o Node 20 como padrão"
+run_setup 0 full-2 "${REPEAT_STEPS[@]:0:3}" \
+    '› Node 26=>\x1b[B' '› Node 24=>\r' \
+    'Entrando no ZSH=>exit 0\r'
 check_clean_transcript
-check_machine 20
+check "o script explica por que não mantém o Node 20" grep -q 'O Node.js 20\..* é anterior ao 22' "$TRANSCRIPT"
+check "não oferece manter o Node 20" bash -c '! grep "Manter versão atual (20)" "$1"' _ "$TRANSCRIPT"
+check_machine 24
 check "segunda execução não muda os arquivos de configuração" test "$BEFORE" = "$(fingerprint)"
 check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
 check "o .zshrc continua sendo um link" test -L ~/.zshrc
@@ -196,9 +200,15 @@ check "tema da pessoa continua" grep -qxF 'ZSH_THEME="agnoster"' ~/.zshrc
 check "plugins do script entram" grep -qxF 'plugins=(git zsh-autosuggestions zsh-syntax-highlighting)' ~/.zshrc
 check_notices 1 0
 
-echo "== só os plugins são da pessoa"
+# O PHP de mentira só responde à pergunta da versão: o Ctrl+C vem antes do módulo do PHP.
+echo "== só os plugins são da pessoa, com PHP anterior ao mínimo"
+printf '#!/bin/sh\necho 8.2\n' | sudo tee /usr/local/bin/php > /dev/null
+sudo chmod +x /usr/local/bin/php
 printf '%s\n' 'ZSH_THEME="robbyrussell"' 'plugins=(git docker)' > ~/.zshrc
-run_setup 130 only-plugins "${REPEAT_STEPS[@]}" 'Configurando NVM=>\x03'
+run_setup 130 only-plugins "${REPEAT_STEPS[@]:0:2}" '› PHP 8.5=>\r' "${REPEAT_STEPS[3]}" 'Configurando NVM=>\x03'
+sudo rm /usr/local/bin/php
+check "o script explica por que não mantém o PHP 8.2" grep -q 'O PHP 8.2 .* é anterior ao 8.3' "$TRANSCRIPT"
+check "não oferece manter o PHP 8.2" bash -c '! grep "Manter versão atual (8.2)" "$1"' _ "$TRANSCRIPT"
 check "tema do script entra" grep -qxF 'ZSH_THEME="duellj"' ~/.zshrc
 check "plugins da pessoa continuam" grep -qxF 'plugins=(git docker)' ~/.zshrc
 check_notices 0 1
