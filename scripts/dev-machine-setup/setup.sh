@@ -87,6 +87,7 @@ run_silent() {
 # Não chame dentro de "if", "&&" ou "||": o bash desligaria o set -e do módulo.
 run_isolated() {
     (
+        # shellcheck disable=SC2030 # lista própria: o módulo só encerra os processos dele
         BACKGROUND_PIDS=()
         set_traps
         set -e
@@ -698,6 +699,7 @@ sudo -v
 
 ( while kill -0 "$$" 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 30; done ) &
 SUDO_KEEPALIVE_PID=$!
+# shellcheck disable=SC2031 # a lista do script principal é outra, ver run_isolated
 BACKGROUND_PIDS+=("$SUDO_KEEPALIVE_PID")
 
 if [[ "$OS_ID" == "ubuntu" ]]; then
