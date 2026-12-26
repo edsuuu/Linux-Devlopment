@@ -469,6 +469,7 @@ main:focus {
     padding-right: 16px;
     white-space: pre-wrap;
     line-break: anywhere;
+    text-wrap: balance;
 }
 
 /* O JS põe tabindex="0" só no bloco que rola para o lado. */
