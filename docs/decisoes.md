@@ -101,3 +101,29 @@ Além do fluxo normal, o CI prova: download que falha vira módulo falho com có
 Não provado: arquivo de configuração alterado à mão durante um `apt-get upgrade` (D3), hash errado do Composer (D10, só o caminho certo rodou), WSL e outras respostas dos menus (Apache, PHP 8.5 e 8.3, outros Nodes).
 
 Fontes: `Release/schedule.json` do projeto nodejs, `php.net/supported-versions.php`, página "How do I install Composer programmatically?" do getcomposer.org, `nginx.org/en/linux_packages.html` e a última versão publicada em `nvm-sh/nvm`.
+
+## 11. Scripts de servidor: resultado da etapa 3
+
+Run de referência: [51871776306](https://github.com/edsuuu/Linux-Devlopment/actions/runs/51871776306), commit `41017fe`. Todos os jobs verdes. O MinIO segue fora do ar e aparece como `PENDENTE` nos jobs `dev-setup` (C2).
+
+Roteiros do job `deploy`, em Ubuntu 24.04:
+
+- `clean`, Node 24 e Node 26, com usuário comum: instalação completa, quatro deploys de um Laravel novo, deploy com migration quebrada, conserto, instalação completa de novo com o mesmo nome, só o projeto, respostas inválidas, config que o Nginx recusa e Nginx sem `sites-available`.
+- `existing`, Node 24, só root e sem `sudo`, com Apache no ar: instalação completa duas vezes e um deploy depois de trocar o Apache pelo Nginx, como o aviso manda.
+
+Escolhas:
+
+- Os testes de deploy rodam com `umask 022`, o de um servidor comum. O Laravel de exemplo guarda sessão e banco sqlite em `shared/storage`, então a resposta 200 também prova que o php-fpm escreve lá.
+- O aviso "para testar sem MySQL" do deploy passou a pedir também o `DB_DATABASE` em `shared/storage`. Dentro da release o banco some na limpeza e o php-fpm não escreve nele.
+- A pasta da release é criada com `mkdir` antes do `trap`. Se já existir, o deploy para sem apagar a que está lá.
+- Corepack por `npm install -g corepack` só quando o comando não existe. O README do projeto diz que ele vem com o Node "up to (but not including) 25.0.0".
+
+Defeitos achados nesta etapa, por leitura, e corrigidos:
+
+- S11: no Debian, `/usr/sbin` não está no PATH do usuário e o script diria que o Nginx não está instalado (é o D17 deste script). O CI do servidor só roda em Ubuntu.
+- S12: a senha do `sudo` era pedida dentro do spinner, que escreve por cima do pedido. Agora é pedida antes.
+- S13: download do nodesource que falhava virava sucesso, e o Node instalado seria o da distro.
+
+Não provado: Debian no servidor, `sudo` com senha, hash errado do Composer, deploy com `pnpm-lock.yaml`, clone por SSH e Apache vindo como dependência do PHP (não acontece no Ubuntu 24.04).
+
+Fontes: `Release/schedule.json` do projeto nodejs, README do `nodejs/corepack`, documentação do pnpm 10 (seção "Using Corepack") e página "How do I install Composer programmatically?" do getcomposer.org.
