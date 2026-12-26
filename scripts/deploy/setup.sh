@@ -154,7 +154,7 @@ if [ "$MODE" -eq 0 ]; then
     mapfile -t APACHE_PKGS < <(apache_packages)
 
     if [ -n "$APACHE_BEFORE" ]; then
-        log_warn "o Apache ja estava nesta maquina e nao foi tocado — ele e o nginx usam a porta 80 e disputam ela a cada boot"
+        log_warn "o Apache ja estava nesta maquina e nao foi tocado — ele e o nginx usam a porta 80, e so um dos dois sobe a cada boot"
         log_warn "para ficar so com o nginx: $SUDO systemctl disable --now apache2 && $SUDO systemctl restart nginx"
     elif [ "${#APACHE_PKGS[@]}" -gt 0 ]; then
         $SUDO systemctl disable --now apache2 2> /dev/null || true
@@ -269,7 +269,7 @@ if [ -n "$DOMAIN" ]; then
         FPM_SOCKET="/run/php/php$PHP_SHORT-fpm.sock"
 
         if [ ! -S "$FPM_SOCKET" ]; then
-            FPM_ATIVO="$(ls -1 /run/php/php*-fpm.sock 2> /dev/null | head -n 1 || true)"
+            FPM_ATIVO="$(compgen -G '/run/php/php*-fpm.sock' | head -n 1 || true)"
             if [ -n "$FPM_ATIVO" ]; then
                 log_warn "o CLI e $PHP_SHORT mas o php-fpm no ar e $(basename "$FPM_ATIVO" | sed 's/^php//; s/-fpm.sock$//') — usando $FPM_ATIVO no nginx"
                 FPM_SOCKET="$FPM_ATIVO"
